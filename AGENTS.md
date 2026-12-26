@@ -47,6 +47,7 @@ unless it is also installed globally.
 | `just install-command` | Installs the `wiki` command with the locked dependencies. |
 | `just install-tool` | Runs `install-command` and links the skill into the home directory. Needs bash. |
 | `just lock` | Updates `uv.lock` after a dependency change. |
+| `just clean` | Removes build output, tool caches, and, except on Windows, `.venv`. |
 | `just release <bump>` | Bumps the version, commits, and tags. Does not push. |
 
 ## Rules
@@ -65,6 +66,10 @@ unless it is also installed globally.
   newer, and so does `just lint`.
 - The project runs on Windows without bash. A recipe line must mean the same in
   bash and PowerShell. Put anything longer in a Python script in `scripts/`.
+- `just` is locked in `.venv` on purpose, so that uv is the only tool to
+  install. The cost is that `just clean` cannot delete `.venv` on Windows, where
+  a running program cannot be deleted. Do not work around this with a
+  background process; the README gives the command to run instead.
 - The version exists only in `pyproject.toml`. Change it with
   `just release`. Code reads it with `importlib.metadata.version()`.
 - Workflows call `uv run --locked just` recipes and nothing else, apart from

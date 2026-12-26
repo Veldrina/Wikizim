@@ -168,6 +168,15 @@ uv run just test-archive PATH.zim  # Run integration checks against a real Kiwix
 
 Run `uv run just` with no arguments to list every recipe.
 
+`uv run just clean` removes build output, tool caches, and `.venv`. On Windows
+it leaves `.venv`, because `just` runs from there and Windows cannot delete a
+running program. To remove it, run this in PowerShell, then `uv sync` to create
+it again:
+
+```powershell
+Remove-Item -Recurse -Force .venv
+```
+
 ## Releasing
 
 ```sh
