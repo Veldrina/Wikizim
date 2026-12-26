@@ -13,36 +13,31 @@ definition lists, and optional footnote citations.
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/) 0.13 or newer, which downloads
-everything else, including Python. The package supports Python 3.11 and newer
-on Linux and macOS (x86-64 and ARM) and on Windows (x86-64). Windows on ARM is
-not supported, because libzim has no build for it.
+Requires Git and [uv](https://docs.astral.sh/uv/) 0.13 or newer, which
+downloads everything else, including Python if needed. The package supports
+Python 3.11 and newer on Linux and macOS (x86-64 and ARM) and on Windows
+(x86-64). Windows on ARM is not supported, because libzim has no build for it.
 
-1. Download a Wikipedia ZIM archive from
+1. Install the `wiki` command:
+
+   ```sh
+   uv tool install git+https://github.com/agude/Wikizim
+   ```
+
+   If your shell cannot find `wiki` afterwards, run `uv tool update-shell` and
+   open a new terminal.
+2. Download a Wikipedia ZIM archive from
    [download.kiwix.org](https://download.kiwix.org/zim/wikipedia/). The
    `wikipedia_en_all_nopic` archives contain every English Wikipedia article
    without images.
-2. Place the `.zim` file in `~/.local/share/wikizim/`, or in
+3. Place the `.zim` file in `~/.local/share/wikizim/`, or in
    `$XDG_DATA_HOME/wikizim/` if `XDG_DATA_HOME` is set. On Windows, `~` is
    `C:\Users\<name>`.
-3. From this repository, run:
+4. Run `wiki info` to check that `wiki` finds the archive.
 
-   ```sh
-   uv run just install-command
-   ```
-
-   This installs the `wiki` command in editable mode via `uv tool install`,
-   with the dependency versions in `uv.lock`.
-4. To use the agent skill, run this instead:
-
-   ```sh
-   uv run just install-tool
-   ```
-
-   This also symlinks the bundled
-   [`wikipedia` skill](skills/wikipedia/SKILL.md) into
-   `~/.claude/skills/wikipedia` and `~/.agents/skills/wikipedia`. It needs
-   bash, so it does not run in PowerShell yet.
+To update to the latest commit, run `uv tool upgrade wikizim`. To remove the
+command, run `uv tool uninstall wikizim`. To work on wikizim itself, install it
+from a checkout instead, as [Development](#development) describes.
 
 ### Archive selection
 
@@ -132,7 +127,10 @@ installed version.
 how to query local Wikipedia snapshots with `wiki`: picking `read`, `outline`,
 or `find` by article size, following redirects and disambiguation links,
 recovering from exit code 3, and citing the article title and snapshot date.
-`uv run just install-tool` links it for Claude Code and Codex.
+
+`uv tool install` does not install the skill. From a checkout,
+`uv run just install-tool` links it for Claude Code and Codex, as
+[Development](#development) describes.
 
 ## Python API
 
@@ -167,6 +165,19 @@ uv run just test-archive PATH.zim  # Run integration checks against a real Kiwix
 ```
 
 Run `uv run just` with no arguments to list every recipe.
+
+Two recipes install `wiki` from the checkout, for use in any directory:
+
+```sh
+uv run just install-command  # Install the command.
+uv run just install-tool     # Install the command and link the agent skill. Needs bash.
+```
+
+Both use `uv tool install` in editable mode, with the dependency versions in
+`uv.lock`. The command runs the code in the checkout, so edits take effect at
+once. Run the recipe again after `uv.lock` changes or the checkout moves.
+`install-tool` also symlinks [`skills/wikipedia`](skills/wikipedia) into
+`~/.claude/skills` and `~/.agents/skills`. It does not run in PowerShell yet.
 
 `uv run just clean` removes build output, tool caches, and `.venv`. On Windows
 it leaves `.venv`, because `just` runs from there and Windows cannot delete a
