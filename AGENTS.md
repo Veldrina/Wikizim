@@ -69,7 +69,7 @@ unless it is also installed globally.
 - `just` is locked in `.venv` on purpose, so that uv is the only tool to
   install. The cost is that `just clean` cannot delete `.venv` on Windows, where
   a running program cannot be deleted. Do not work around this with a
-  background process; the README gives the command to run instead.
+  background process; the recipe prints the commands to run instead.
 - The version exists only in `pyproject.toml`. Change it with
   `just release`. Code reads it with `importlib.metadata.version()`.
 - Workflows call `uv run --locked just` recipes and nothing else, apart from

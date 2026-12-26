@@ -170,12 +170,8 @@ Run `uv run just` with no arguments to list every recipe.
 
 `uv run just clean` removes build output, tool caches, and `.venv`. On Windows
 it leaves `.venv`, because `just` runs from there and Windows cannot delete a
-running program. To remove it, run this in PowerShell, then `uv sync` to create
-it again:
-
-```powershell
-Remove-Item -Recurse -Force .venv
-```
+running program. The recipe then prints the commands that remove it from
+PowerShell, cmd, or any shell with Git. `uv sync` creates it again.
 
 ## Releasing
 
