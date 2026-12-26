@@ -89,6 +89,6 @@ install-tool:
         echo "install-tool: linked $skills_dir/wikipedia"
     done
 
-# Remove build output and tool caches.
+# Remove build output, tool caches, and, except on Windows, the virtual environment.
 clean:
     uv run --locked python scripts/clean.py
