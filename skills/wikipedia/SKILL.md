@@ -30,8 +30,9 @@ compatibility: Requires the `wiki` command from the wikizim project and a Kiwix 
 
 3. **Continue** a truncated read with the command that it prints.
 
-Quote every article name. Many contain parentheses or apostrophes. Put options
-first and `--` before a name that starts with a hyphen. Run
+Quote every article name. Many contain parentheses or apostrophes. Use double
+quotes around a name with an apostrophe: `wiki read "Newton's laws of motion"`.
+Put options first and `--` before a name that starts with a hyphen. Run
 `wiki COMMAND --help` for the remaining options, such as `--include-refs` for
 citations and `--json` for structured output.
 

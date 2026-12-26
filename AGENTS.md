@@ -13,6 +13,7 @@ package with a `src/` layout, and supports Python 3.11 and newer.
 | `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
 | `src/wikizim/wiki.py` | `ZimWiki`: the library interface. |
 | `src/wikizim/render.py`, `cli.py` | The `wiki` command. |
+| `scripts/` | The recipes that are too long for the `justfile`. |
 | `skills/wikipedia/` | The agent skill. Update it when the command changes. |
 
 Facts about Kiwix archives that the code depends on:
@@ -29,7 +30,8 @@ Facts about Kiwix archives that the code depends on:
 ## Commands
 
 Use the `just` recipes. CI calls the same recipes, so a local pass predicts a
-CI pass.
+CI pass. `just` is a locked development dependency: run `uv run just <recipe>`,
+unless it is also installed globally.
 
 | Recipe | Effect |
 | --- | --- |
@@ -37,11 +39,13 @@ CI pass.
 | `just lint` | Runs ruff, ruff format in check mode, actionlint, and zizmor. Read-only. |
 | `just format` | Applies ruff format and the safe ruff fixes. |
 | `just type-check` | Runs mypy in strict mode. |
+| `just wheel-check` | Checks that every dependency has a wheel on every supported platform. |
 | `just test` | Runs pytest with a 90% branch-coverage floor. |
 | `just test-archive <path>` | Tests against a real archive. Run it after changing the parser. |
-| `just check` | Runs lint, type-check, and test. Run it before every commit. |
+| `just check` | Runs lint, type-check, wheel-check, and test. Run it before every commit. |
 | `just build package-check` | Builds the package, installs the wheel in a clean environment, and smoke-tests it. |
-| `just install-tool` | Installs the `wiki` command and links the skill into the home directory. |
+| `just install-command` | Installs the `wiki` command with the locked dependencies. |
+| `just install-tool` | Runs `install-command` and links the skill into the home directory. Needs bash. |
 | `just lock` | Updates `uv.lock` after a dependency change. |
 | `just release <bump>` | Bumps the version, commits, and tags. Does not push. |
 
@@ -54,15 +58,22 @@ CI pass.
 - `exclude-newer = "7 days"` in `pyproject.toml` hides releases younger than
   a week. Do not remove it to get a newer release; wait for the release to
   age.
+- Every dependency must have a wheel for every supported platform and Python
+  version, so that nobody needs a compiler. `no-build` in `pyproject.toml` and
+  `just wheel-check` enforce this. The only exception is `actionlint-py`, whose
+  build downloads a checksummed executable.
+- The project runs on Windows without bash. A recipe line must mean the same in
+  bash and PowerShell. Put anything longer in a Python script in `scripts/`.
 - The version exists only in `pyproject.toml`. Change it with
   `just release`. Code reads it with `importlib.metadata.version()`.
-- Workflows call `just` recipes and nothing else, apart from setup steps. To
-  change what CI does, change a recipe.
+- Workflows call `uv run --locked just` recipes and nothing else, apart from
+  setup steps. To change what CI does, change a recipe.
 - Actions are pinned to a full commit SHA with a `# vX.Y.Z` comment, every
   checkout sets `persist-credentials: false`, and each workflow starts from
   `permissions: {}`. zizmor enforces this in `just lint`.
 - Dependabot does not update these pins, so bump them by hand:
-  - `just-version` in every workflow.
+  - The uv `version` in the CI test and build jobs.
+  - `build-constraint-dependencies` in `pyproject.toml`.
   - The uv `version` in the CI lint job. It matches the uv in Dependabot's
     updater, so the lint job proves that Dependabot can update `uv.lock`.
     Raise it, and `required-version` in `pyproject.toml`, only after a

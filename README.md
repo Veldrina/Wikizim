@@ -13,25 +13,36 @@ definition lists, and optional footnote citations.
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/) 0.13 or newer and
-[just](https://just.systems/). (The package supports Python 3.11 and newer;
-`uv` downloads the interpreter automatically.)
+Requires [uv](https://docs.astral.sh/uv/) 0.13 or newer, which downloads
+everything else, including Python. The package supports Python 3.11 and newer
+on Linux and macOS (x86-64 and ARM) and on Windows (x86-64). Windows on ARM is
+not supported, because libzim has no build for it.
 
 1. Download a Wikipedia ZIM archive from
    [download.kiwix.org](https://download.kiwix.org/zim/wikipedia/). The
    `wikipedia_en_all_nopic` archives contain every English Wikipedia article
    without images.
 2. Place the `.zim` file in `~/.local/share/wikizim/`, or in
-   `$XDG_DATA_HOME/wikizim/` if `XDG_DATA_HOME` is set.
+   `$XDG_DATA_HOME/wikizim/` if `XDG_DATA_HOME` is set. On Windows, `~` is
+   `C:\Users\<name>`.
 3. From this repository, run:
 
    ```sh
-   just install-tool
+   uv run just install-command
    ```
 
-   This installs the `wiki` command in editable mode via `uv tool install` and
-   symlinks the bundled [`wikipedia` skill](skills/wikipedia/SKILL.md) into
-   `~/.claude/skills/wikipedia` and `~/.agents/skills/wikipedia`.
+   This installs the `wiki` command in editable mode via `uv tool install`,
+   with the dependency versions in `uv.lock`.
+4. To use the agent skill, run this instead:
+
+   ```sh
+   uv run just install-tool
+   ```
+
+   This also symlinks the bundled
+   [`wikipedia` skill](skills/wikipedia/SKILL.md) into
+   `~/.claude/skills/wikipedia` and `~/.agents/skills/wikipedia`. It needs
+   bash, so it does not run in PowerShell yet.
 
 ### Archive selection
 
@@ -87,8 +98,12 @@ installed version.
   `[4.1]`), `lead`, `infobox`, or a unique heading name or substring. Reading
   a section includes its subsections unless `--no-subsections` is passed.
 - **Pagination:** When `wiki search` or `wiki read` truncates output, it
-  prints a shell-quoted continuation command with the next `--offset` and all
-  other options preserved.
+  prints a continuation command with the next `--offset` and all other options
+  preserved. Its quoting works in sh, PowerShell, and cmd, except that a name
+  with a character such as `$` or `"` is quoted for sh, or on Windows for
+  PowerShell 7.
+- **Encoding:** Output is always UTF-8. If PowerShell garbles it in a pipe or a
+  variable, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first.
 - **Redirects and disambiguation pages:** Article lookups follow ZIM redirects
   and Kiwix section-redirect stubs, reporting the target section ID when one
   exists. Disambiguation pages always include internal `[label](path)` links
@@ -117,7 +132,7 @@ installed version.
 how to query local Wikipedia snapshots with `wiki`: picking `read`, `outline`,
 or `find` by article size, following redirects and disambiguation links,
 recovering from exit code 3, and citing the article title and snapshot date.
-`just install-tool` links it for Claude Code and Codex.
+`uv run just install-tool` links it for Claude Code and Codex.
 
 ## Python API
 
@@ -136,26 +151,27 @@ print(wiki.read("Electron", sections=["infobox"]).text)
 
 ## Development
 
-Requires [uv](https://docs.astral.sh/uv/) 0.13 or newer and
-[just](https://just.systems/).
+Requires Git and [uv](https://docs.astral.sh/uv/) 0.13 or newer. The locked
+environment includes [just](https://just.systems/), which runs every task. The
+first installation also downloads actionlint from GitHub.
 
 `.python-version` selects Python 3.15, which uv 0.13 or newer downloads
 automatically. `pyproject.toml` keeps a lower `required-version` for uv so
 Dependabot can update `uv.lock` on Python 3.11; CI exercises that minimum.
 
 ```sh
-just sync                   # Install the locked development environment.
-just hooks-install          # Install the pre-commit hook (runs `just lint`).
-just check                  # Run lint, type-check, and tests.
-just test-archive PATH.zim  # Run integration checks against a real Kiwix archive.
+uv sync                            # Install the locked development environment.
+uv run just hooks-install          # Install the pre-commit hook (runs `just lint`).
+uv run just check                  # Run lint, type-check, wheel-check, and tests.
+uv run just test-archive PATH.zim  # Run integration checks against a real Kiwix archive.
 ```
 
-Run `just` with no arguments to list every recipe.
+Run `uv run just` with no arguments to list every recipe.
 
 ## Releasing
 
 ```sh
-just release patch  # Or minor or major. Runs `just check`, then commits and tags.
+uv run just release patch  # Or minor or major. Runs `just check`, then commits and tags.
 git push origin HEAD vX.Y.Z
 ```
 
