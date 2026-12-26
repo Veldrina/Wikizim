@@ -131,7 +131,12 @@ def test_default_archive_is_the_newest_complete_one(
     for name in names:
         shutil.copy(archive_path, directory / f"wikipedia_en_{name}.zim")
     # A dead link to a removed archive is not a choice.
-    (directory / "wikipedia_en_all_nopic_2027-01.zim").symlink_to(tmp_path / "removed.zim")
+    try:
+        (directory / "wikipedia_en_all_nopic_2027-01.zim").symlink_to(tmp_path / "removed.zim")
+    except OSError:
+        # Windows reserves links for administrators and Developer Mode.
+        if sys.platform != "win32":
+            raise
 
     assert main(["info", "--json"]) == (0 if expected else 2)
     if expected:

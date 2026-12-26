@@ -71,10 +71,12 @@ def test_redirect_loop_is_not_an_article(tmp_path: Path) -> None:
     to_itself = redirect._index.to_bytes(4, "little") + stored_path
     content = path.read_bytes()
     assert content.count(to_target) == 1
-    path.write_bytes(content.replace(to_target, to_itself))
+    # Windows does not let a file change while libzim has it open.
+    patched_path = tmp_path / "patched.zim"
+    patched_path.write_bytes(content.replace(to_target, to_itself))
 
     with pytest.raises(NotFoundError):
-        ZimWiki(path).resolve(redirect.path)
+        ZimWiki(patched_path).resolve(redirect.path)
 
 
 @pytest.mark.parametrize(
