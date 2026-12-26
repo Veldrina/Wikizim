@@ -5,7 +5,7 @@ repos:
     hooks:
       - id: just-lint
         name: just lint
-        entry: just lint
+        entry: uv run --locked just lint
         language: system
         pass_filenames: false
         always_run: true

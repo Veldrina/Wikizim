@@ -1,4 +1,4 @@
-# Task runner for wikizim. Run `just` to list the recipes.
+# Task runner for wikizim. Run `uv run just` to list the recipes.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -28,7 +28,11 @@ format:
 
 # Type-check the package and the tests.
 type-check:
-    uv run --locked mypy src tests
+    uv run --locked mypy src tests scripts
+
+# Check that every dependency has a wheel on every supported platform.
+wheel-check:
+    uv run --locked python scripts/wheel_check.py
 
 # Run the test suite. Extra arguments go to pytest.
 test *args:
@@ -39,7 +43,7 @@ test-archive path:
     TEST_WIKI_ZIM_PATH={{ quote(path) }} uv run --locked pytest --no-cov tests/test_real_archive.py
 
 # Run every check that CI runs on the source tree.
-check: lint type-check test
+check: lint type-check wheel-check test
 
 # Install the pre-commit hook, which runs `just lint`.
 hooks-install:
