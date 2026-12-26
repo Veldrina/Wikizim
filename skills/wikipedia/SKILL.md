@@ -13,7 +13,7 @@ compatibility: Requires the `wiki` command from the wikizim project and a Kiwix 
 1. **Search** with two to four keywords:
 
    ```sh
-   wiki search 'electron rest mass'
+   wiki search "electron rest mass"
    ```
 
    Full-text matches must contain every keyword, so remove words when the
@@ -22,16 +22,17 @@ compatibility: Requires the `wiki` command from the wikizim project and a Kiwix 
 
 2. **Read** by size:
 
-   - Under about 6,000 characters: `wiki read 'Electron_mass'`.
-   - Longer, and you know what to look for: `wiki find 'Electron' 'magnetic moment'`.
-   - Longer, and you need an overview: `wiki outline 'Electron'`, then
-     `wiki read 'Electron' --section 4.1`.
-   - A date, quantity, or other single fact: `wiki read 'Electron' --section infobox`.
+   - Under about 6,000 characters: `wiki read "Electron_mass"`.
+   - Longer, and you know what to look for: `wiki find "Electron" "magnetic moment"`.
+   - Longer, and you need an overview: `wiki outline "Electron"`, then
+     `wiki read "Electron" --section 4.1`.
+   - A date, quantity, or other single fact: `wiki read "Electron" --section infobox`.
 
 3. **Continue** a truncated read with the command that it prints.
 
 Quote every article name. Many contain parentheses or apostrophes. Use double
-quotes around a name with an apostrophe: `wiki read "Newton's laws of motion"`.
+quotes, as in `wiki read "Newton's laws of motion"`, but single quotes around a
+name with a dollar sign, as in `wiki read 'A$AP Rocky'`.
 Put options first and `--` before a name that starts with a hyphen. Run
 `wiki COMMAND --help` for the remaining options, such as `--include-refs` for
 citations and `--json` for structured output.

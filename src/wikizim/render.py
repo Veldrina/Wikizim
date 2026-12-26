@@ -21,7 +21,7 @@ from wikizim.models import (
 BARE_ARGUMENT = re.compile(r"--|(--)?[A-Za-z0-9_][A-Za-z0-9_/.:=+-]*")
 # What a shell expands inside double quotes, or takes for their end. PowerShell
 # also accepts curly quotes, and sh reads a backslash before some characters.
-SPECIAL_IN_DOUBLE_QUOTES = re.compile(r"""["$`!\u201c\u201d\u201e]|\\\\|\\$""")
+SPECIAL_IN_DOUBLE_QUOTES = re.compile(r"""["$`\u201c\u201d\u201e]|\\\\|\\$""")
 
 
 def render_info(info: ArchiveInfo) -> str:
@@ -115,7 +115,10 @@ def _quote(argument: str) -> str:
     if BARE_ARGUMENT.fullmatch(argument):
         return argument
     # sh, PowerShell, and cmd all understand these, but not each other's escapes.
-    if not SPECIAL_IN_DOUBLE_QUOTES.search(argument):
+    # Interactive bash and zsh also expand "!". On Windows it stays in double
+    # quotes, because the single quotes below are for PowerShell alone.
+    history = "!" in argument and sys.platform != "win32"
+    if not history and not SPECIAL_IN_DOUBLE_QUOTES.search(argument):
         return f'"{argument}"'
     if sys.platform == "win32":
         # PowerShell also ends the string at a curly single quote.

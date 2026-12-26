@@ -257,6 +257,8 @@ def test_command_keeps_its_arguments_in_every_shell(shell: str, tmp_path: Path) 
         "1e3",
         "C:\\a b\\c",
     ]
+    if sys.platform == "win32":
+        arguments += ["That's Entertainment!", "Wow! & echo x"]
     arguments += ["--", "-a.b", "-ite"]
     assert read_back(shell, arguments, tmp_path) == arguments
 
@@ -269,6 +271,9 @@ def test_command_escapes_what_double_quotes_do_not(shell: str, tmp_path: Path) -
     if shell != "sh" or sys.platform != "win32":
         # The one case without a common spelling, so it is for the usual shell.
         arguments.append("it's $5 \u2019")
+    if shell != "powershell":
+        # Windows PowerShell drops the backslash however it is quoted.
+        arguments.append("a b\\")
     assert read_back(shell, arguments, tmp_path) == arguments
 
 
@@ -296,7 +301,7 @@ def run_in_shell(shell: str, python_arguments: list[str], command: str) -> Any:
     elif shell == "cmd":
         invocation = f'cmd /d /s /c "{subprocess.list2cmdline(program)} {text}"'
     else:
-        quoted = " ".join(f"'{part}'" for part in program)
+        quoted = " ".join("'" + part.replace("'", "''") + "'" for part in program)
         invocation = [shell, "-NoProfile", "-Command", f"& {quoted} {text}"]
     finished = subprocess.run(
         invocation, input=script, capture_output=True, encoding="utf-8", check=True

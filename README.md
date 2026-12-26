@@ -59,15 +59,15 @@ pages.
 
 ```sh
 wiki info
-wiki search 'electron mass'
-wiki outline 'Electron'
-wiki find 'Electron' 'magnetic moment'
-wiki read 'Electron' --section infobox
-wiki read 'Electron' --section 4.1 --include-refs
+wiki search "electron mass"
+wiki outline "Electron"
+wiki find "Electron" "magnetic moment"
+wiki read "Electron" --section infobox
+wiki read "Electron" --section 4.1 --include-refs
 ```
 
 From a checkout, `uv run python -m wikizim` runs the same interface. Put options before `--` when an
-article name or query starts with a hyphen (for example, `wiki read -- '-ite'`).
+article name or query starts with a hyphen (for example, `wiki read -- "-ite"`).
 
 ### Commands
 
@@ -94,9 +94,11 @@ installed version.
   a section includes its subsections unless `--no-subsections` is passed.
 - **Pagination:** When `wiki search` or `wiki read` truncates output, it
   prints a continuation command with the next `--offset` and all other options
-  preserved. Its quoting works in sh, PowerShell, and cmd, except that a name
-  with a character such as `$` or `"` is quoted for sh, or on Windows for
-  PowerShell 7.
+  preserved. Its quoting works in sh, PowerShell, and cmd, with two exceptions.
+  A name with a character such as `$`, `"`, or a backtick is quoted for sh, or
+  on Windows for PowerShell 7. Do not paste such a command into cmd, which can
+  run the text after an `&` as another command. cmd also replaces a variable
+  such as `%PATH%` inside any quotes.
 - **Encoding:** Output is always UTF-8. If PowerShell garbles it in a pipe or a
   variable, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first.
 - **Redirects and disambiguation pages:** Article lookups follow ZIM redirects
