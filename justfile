@@ -62,7 +62,7 @@ package-check: build
 
 # Bump the version, then commit and tag it. Does not push.
 release bump:
-    uv run --locked python scripts/release.py {{ quote(bump) }} {{ quote(just_executable()) }}
+    uv run --locked python scripts/release.py {{ quote(bump) }}
 
 # Install the wiki command with the locked dependencies.
 install-command:
@@ -72,6 +72,7 @@ install-command:
 install-tool:
     uv run --locked python scripts/install_tool.py
 
+# `--no-project` lets this work with a stale lock or a broken environment.
 # Remove build output, tool caches, and, except on Windows, the virtual environment.
 clean:
-    uv run --locked python scripts/clean.py
+    uv run --no-project python scripts/clean.py

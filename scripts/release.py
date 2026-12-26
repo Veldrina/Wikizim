@@ -19,7 +19,7 @@ def output(*command: str) -> str:
 
 
 def main() -> int:
-    bump, just = sys.argv[1:]
+    [bump] = sys.argv[1:]
     if output("git", "status", "--porcelain", "--untracked-files=all"):
         print("release: commit or remove every change, including untracked files", file=sys.stderr)
         return 1
@@ -27,7 +27,7 @@ def main() -> int:
     if output("git", "tag", "--list", tag):
         print(f"release: tag {tag} already exists", file=sys.stderr)
         return 1
-    run(just, "check")
+    run("just", "check")
     run("uv", "version", "--bump", bump, "--frozen")
     run("uv", "lock")
     run("git", "add", "pyproject.toml", "uv.lock")

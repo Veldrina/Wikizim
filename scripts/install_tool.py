@@ -43,6 +43,16 @@ def main() -> int:
         if not is_linked(link):
             link.parent.mkdir(parents=True, exist_ok=True)
             make_link(link)
+            if not is_linked(link):
+                # Windows creates a junction to a network drive without an
+                # error, but cannot follow it.
+                link.rmdir()
+                print(
+                    f"install-tool: a link to {SKILL} does not work."
+                    " Move this repository to a local drive, then try again.",
+                    file=sys.stderr,
+                )
+                return 1
         print(f"install-tool: linked {link}")
     return 0
 
