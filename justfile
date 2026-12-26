@@ -1,6 +1,9 @@
 # Task runner for wikizim. Run `uv run just` to list the recipes.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
+# Windows has no bash of its own, so keep recipes to commands that both shells
+# read alike, and put anything longer in scripts/.
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 # List the recipes.
 default:
@@ -39,119 +42,33 @@ test *args:
     uv run --locked pytest {{ args }}
 
 # Test against a real Kiwix archive.
-test-archive path:
-    TEST_WIKI_ZIM_PATH={{ quote(path) }} uv run --locked pytest --no-cov tests/test_real_archive.py
+test-archive $TEST_WIKI_ZIM_PATH:
+    uv run --locked pytest --no-cov tests/test_real_archive.py
 
 # Run every check that CI runs on the source tree.
 check: lint type-check wheel-check test
 
 # Install the pre-commit hook, which runs `just lint`.
 hooks-install:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    hooks_path="$(git config --get core.hooksPath || true)"
-    if [[ -z "$hooks_path" ]]; then
-        uv run --locked pre-commit install
-        exit 0
-    fi
-    # Print a path with symbolic links resolved. Its last components may not
-    # exist yet.
-    canonical() {
-        local path="$1" suffix=""
-        while [[ ! -d "$path" ]]; do
-            suffix="/$(basename "$path")$suffix"
-            path="$(dirname "$path")"
-        done
-        printf '%s%s\n' "$(cd "$path" && pwd -P)" "$suffix"
-    }
-    # `pre-commit install` refuses to run while core.hooksPath is set, so
-    # write a hook that calls the pre-commit runner at Git's effective path.
-    # A hooks directory outside this repository is shared with other
-    # repositories, and this project's hook must not replace theirs.
-    hooks_dir="$(canonical "$(git rev-parse --path-format=absolute --git-path hooks)")"
-    top="$(canonical "$(git rev-parse --show-toplevel)")"
-    git_dir="$(canonical "$(git rev-parse --path-format=absolute --git-common-dir)")"
-    case "$hooks_dir/" in
-        "$top/"* | "$git_dir/"*) ;;
-        *)
-            echo "hooks-install: core.hooksPath is $hooks_path, which is outside this repository." >&2
-            echo "hooks-install: Call 'just lint' from the pre-commit hook there, or give this" >&2
-            echo "hooks-install: repository its own: git config core.hooksPath .git/hooks" >&2
-            exit 1
-            ;;
-    esac
-    hook="$hooks_dir/pre-commit"
-    content="$(printf '%s\n' \
-        '#!/usr/bin/env bash' \
-        '# Installed by `just hooks-install`.' \
-        'exec uv run --locked pre-commit run --hook-stage pre-commit')"
-    if [[ -f "$hook" && "$(cat "$hook")" == "$content" ]]; then
-        echo "hooks-install: already installed at $hook"
-        exit 0
-    fi
-    if [[ -e "$hook" || -L "$hook" ]]; then
-        backup="$(mktemp "$hook.backup.XXXXXX")"
-        mv "$hook" "$backup"
-        echo "hooks-install: moved the existing hook to $backup"
-    fi
-    mkdir -p "$(dirname "$hook")"
-    printf '%s\n' "$content" > "$hook"
-    chmod +x "$hook"
-    echo "hooks-install: installed $hook"
+    uv run --locked python scripts/install_hook.py
 
 # Build the sdist and the wheel into dist/.
 build:
-    rm -rf dist
-    uv build --out-dir dist
+    uv build --clear --out-dir dist
 
 # Install the built wheel into a clean environment and smoke-test it.
 package-check: build
-    #!/usr/bin/env bash
-    set -euo pipefail
-    shopt -s nullglob
-    wheels=(dist/*.whl)
-    if [[ ${#wheels[@]} -ne 1 ]]; then
-        echo "package-check: expected one wheel in dist/, found ${#wheels[@]}" >&2
-        exit 1
-    fi
-    expected="$(uv version --short)"
-    scratch="$(mktemp -d)"
-    trap 'rm -rf "$scratch"' EXIT
-    uv venv --quiet "$scratch/venv"
-    uv pip install --quiet --python "$scratch/venv/bin/python" "${wheels[0]}"
-    # -I keeps the source tree and PYTHONPATH off sys.path, so only the
-    # installed wheel can satisfy the import.
-    installed="$("$scratch/venv/bin/python" -I -c \
-        'import importlib.metadata, wikizim; print(importlib.metadata.version("wikizim"))')"
-    if [[ "$installed" != "$expected" ]]; then
-        echo "package-check: wheel reports version $installed, pyproject.toml has $expected" >&2
-        exit 1
-    fi
-    "$scratch/venv/bin/wiki" --help >/dev/null
-    echo "package-check: ${wheels[0]#dist/} installs and reports version $installed"
+    uv run --locked python scripts/package_check.py
 
 # Bump the version, then commit and tag it. Does not push.
 release bump:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
-        echo "release: commit or remove every change, including untracked files" >&2
-        exit 1
-    fi
-    tag="v$(uv version --bump {{ quote(bump) }} --dry-run --short)"
-    if git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null; then
-        echo "release: tag $tag already exists" >&2
-        exit 1
-    fi
-    just check
-    uv version --bump {{ quote(bump) }} --frozen
-    uv lock
-    git add pyproject.toml uv.lock
-    git commit --quiet --message "Release $tag"
-    git tag --annotate "$tag" --message "Release $tag"
-    echo "release: committed and tagged $tag. Push with: git push origin HEAD $tag"
+    uv run --locked python scripts/release.py {{ quote(bump) }} {{ quote(just_executable()) }}
 
-# Install the wiki command, and link its skill for Claude Code and Codex.
+# Install the wiki command with the locked dependencies.
+install-command:
+    uv run --locked python scripts/install_command.py
+
+# Install the wiki command, and link its skill for Claude Code and Codex. Needs bash.
 install-tool:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -165,13 +82,13 @@ install-tool:
             exit 1
         fi
     done
-    uv tool install --force --editable .
+    {{ quote(just_executable()) }} install-command
     for skills_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
         mkdir -p "$skills_dir"
         ln -sfn "$source_dir" "$skills_dir/wikipedia"
         echo "install-tool: linked $skills_dir/wikipedia"
     done
 
-# Remove build output, tool caches, and the virtual environment.
+# Remove build output and tool caches.
 clean:
-    rm -rf .coverage .mypy_cache .pytest_cache .ruff_cache .venv build dist htmlcov
+    uv run --locked python scripts/clean.py
