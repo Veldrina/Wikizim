@@ -68,26 +68,9 @@ release bump:
 install-command:
     uv run --locked python scripts/install_command.py
 
-# Install the wiki command, and link its skill for Claude Code and Codex. Needs bash.
+# Install the wiki command, and link its skill for Claude Code and Codex.
 install-tool:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    source_dir="$(pwd -P)/skills/wikipedia"
-    for skills_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
-        link="$skills_dir/wikipedia"
-        # -ef compares the directories themselves, because several paths can
-        # lead to this project.
-        if [[ -e "$link" || -L "$link" ]] && ! [[ "$link" -ef "$source_dir" ]]; then
-            echo "install-tool: $link already exists and is not this skill" >&2
-            exit 1
-        fi
-    done
-    {{ quote(just_executable()) }} install-command
-    for skills_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
-        mkdir -p "$skills_dir"
-        ln -sfn "$source_dir" "$skills_dir/wikipedia"
-        echo "install-tool: linked $skills_dir/wikipedia"
-    done
+    uv run --locked python scripts/install_tool.py
 
 # Remove build output, tool caches, and, except on Windows, the virtual environment.
 clean:

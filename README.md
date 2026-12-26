@@ -170,14 +170,17 @@ Two recipes install `wiki` from the checkout, for use in any directory:
 
 ```sh
 uv run just install-command  # Install the command.
-uv run just install-tool     # Install the command and link the agent skill. Needs bash.
+uv run just install-tool     # Install the command and link the agent skill.
 ```
 
 Both use `uv tool install` in editable mode, with the dependency versions in
 `uv.lock`. The command runs the code in the checkout, so edits take effect at
-once. Run the recipe again after `uv.lock` changes or the checkout moves.
-`install-tool` also symlinks [`skills/wikipedia`](skills/wikipedia) into
-`~/.claude/skills` and `~/.agents/skills`. It does not run in PowerShell yet.
+once. Run the recipe again after `uv.lock` changes or the checkout moves. After a
+move, `install-tool` asks you to remove the old skill links first.
+`install-tool` also links [`skills/wikipedia`](skills/wikipedia) into
+`~/.claude/skills` and `~/.agents/skills`. The link is a symlink, or on Windows
+a junction, which needs no special rights but requires the checkout to be on a
+local drive.
 
 `uv run just clean` removes build output, tool caches, and `.venv`. On Windows
 it leaves `.venv`, because `just` runs from there and Windows cannot delete a

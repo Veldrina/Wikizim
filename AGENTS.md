@@ -45,7 +45,7 @@ unless it is also installed globally.
 | `just check` | Runs lint, type-check, wheel-check, and test. Run it before every commit. |
 | `just build package-check` | Builds the package, installs the wheel in a clean environment, and smoke-tests it. |
 | `just install-command` | Installs the `wiki` command with the locked dependencies. |
-| `just install-tool` | Runs `install-command` and links the skill into the home directory. Needs bash. |
+| `just install-tool` | Runs `install-command` and links the skill into the home directory. |
 | `just lock` | Updates `uv.lock` after a dependency change. |
 | `just clean` | Removes build output, tool caches, and, except on Windows, `.venv`. |
 | `just release <bump>` | Bumps the version, commits, and tags. Does not push. |
