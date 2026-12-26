@@ -61,7 +61,8 @@ unless it is also installed globally.
 - Every dependency must have a wheel for every supported platform and Python
   version, so that nobody needs a compiler. `no-build` in `pyproject.toml` and
   `just wheel-check` enforce this. The only exception is `actionlint-py`, whose
-  build downloads a checksummed executable.
+  build downloads a checksummed executable. On Windows it needs Python 3.13 or
+  newer, and so does `just lint`.
 - The project runs on Windows without bash. A recipe line must mean the same in
   bash and PowerShell. Put anything longer in a Python script in `scripts/`.
 - The version exists only in `pyproject.toml`. Change it with

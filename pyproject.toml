@@ -34,7 +34,9 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "actionlint-py>=1.7.12",
+    # Its build downloads a file. On Windows, Python verifies certificates against
+    # an incomplete set of root certificates, which fails before Python 3.13.
+    "actionlint-py>=1.7.12; sys_platform != 'win32' or python_version >= '3.13'",
     "lxml-stubs>=0.5.1",
     "mypy>=2.4",
     "pre-commit>=4.6",
