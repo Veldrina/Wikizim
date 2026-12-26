@@ -2,6 +2,7 @@
 
 import argparse
 import dataclasses
+import io
 import json
 import os
 import re
@@ -80,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run wiki and return its exit status."""
+    _write_utf8()
     arguments = list(sys.argv[1:] if argv is None else argv)
     # A usage error ends parsing early, so look for the flag directly first.
     wants_json = "--json" in takewhile(lambda argument: argument != "--", arguments)
@@ -91,6 +93,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         _report(error, wants_json)
         return error.exit_code
     return 0
+
+
+def _write_utf8() -> None:
+    # Before Python 3.15, output to a pipe on Windows uses a legacy code page,
+    # which cannot encode most of the characters in Wikipedia.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
 
 
 def _run(options: argparse.Namespace) -> str:

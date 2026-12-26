@@ -1,8 +1,10 @@
 """Tests for the wiki command-line interface."""
 
 import json
+import os
 import re
 import runpy
+import shlex
 import shutil
 import subprocess
 import sys
@@ -13,6 +15,9 @@ import pytest
 
 from wikizim import __version__
 from wikizim.cli import ARCHIVE_VARIABLE, main
+from wikizim.render import render_command
+
+SHELLS = [name for name in ("sh", "pwsh", "powershell", "cmd") if shutil.which(name)]
 
 
 @pytest.fixture(autouse=True)
@@ -183,6 +188,16 @@ def test_find_tells_that_matches_are_missing(capsys: pytest.CaptureFixture[str])
     assert "--limit" not in capsys.readouterr().out
 
 
+def test_output_is_utf8_whatever_the_locale() -> None:
+    environment = {**os.environ, "PYTHONIOENCODING": "ascii"}
+    command = [sys.executable, "-m", "wikizim", "read"]
+    finished = subprocess.run([*command, "Languages"], env=environment, capture_output=True)
+    assert "αμετρία, το μετρία, 大東京都" in finished.stdout.decode("utf-8")
+    finished = subprocess.run([*command, "大東"], env=environment, capture_output=True)
+    assert "大東" in finished.stderr.decode("utf-8")
+
+
+@pytest.mark.parametrize("shell", SHELLS)
 @pytest.mark.parametrize(
     ("arguments", "path", "section_id"),
     [
@@ -194,7 +209,7 @@ def test_find_tells_that_matches_are_missing(capsys: pytest.CaptureFixture[str])
 )
 def test_printed_continuation_runs_in_a_shell(
     capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
+    shell: str,
     arguments: list[str],
     path: str,
     section_id: str,
@@ -202,15 +217,16 @@ def test_printed_continuation_runs_in_a_shell(
     assert main(["read", "--max-chars", "12", *arguments]) == 0
     match = re.search(r"Continue: (wiki .*)\]$", capsys.readouterr().out)
     assert match
-    result = run_in_shell(match.group(1), tmp_path)
+    result = run_wiki(shell, match.group(1))
     assert result["article"]["path"] == path
     assert result["section_ids"] == [section_id]
     assert 0 < result["offset"] <= 12
 
 
+@pytest.mark.parametrize("shell", SHELLS)
 @pytest.mark.parametrize("query", ["the granite's", "-granite"])
 def test_printed_search_continuation_runs_in_a_shell(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path, query: str
+    capsys: pytest.CaptureFixture[str], shell: str, query: str
 ) -> None:
     arguments = ["search", "--mode=fulltext", "--no-snippets", "--limit=1"]
     assert main([*arguments, "--limit=2", "--json", "--", query]) == 0
@@ -220,19 +236,64 @@ def test_printed_search_continuation_runs_in_a_shell(
     assert main([*arguments, "--", query]) == 0
     match = re.search(r"More: (wiki .*)\]$", capsys.readouterr().out)
     assert match
-    assert run_in_shell(match.group(1), tmp_path)["hits"] == expected[1:]
+    assert run_wiki(shell, match.group(1))["hits"] == expected[1:]
 
 
-def run_in_shell(command: str, tmp_path: Path) -> dict[str, Any]:
+@pytest.mark.parametrize("shell", SHELLS)
+def test_command_keeps_its_arguments_in_every_shell(shell: str, tmp_path: Path) -> None:
+    arguments = ["Schrödinger's cat", "Granite_(band)", "AT&T", "100% x", "@rock", "a,b;c|d", "~"]
+    arguments += [
+        "it\u2019s",
+        "#1",
+        "*",
+        "--section=-4.1",
+        "--section=-4 x",
+        "10",
+        "1e3",
+        "C:\\a b\\c",
+    ]
+    arguments += ["--", "-a.b", "-ite"]
+    assert read_back(shell, arguments, tmp_path) == arguments
+
+
+@pytest.mark.parametrize("shell", [name for name in SHELLS if name != "cmd"])
+def test_command_escapes_what_double_quotes_do_not(shell: str, tmp_path: Path) -> None:
+    if shell != "sh" and sys.platform != "win32":
+        pytest.skip("Commands are for sh here.")
+    arguments = ["Ca$h", "Wow!x", "`tick`", "\\\\server\\x", "a \u201cb\u201d"]
+    if shell != "sh" or sys.platform != "win32":
+        # The one case without a common spelling, so it is for the usual shell.
+        arguments.append("it's $5 \u2019")
+    assert read_back(shell, arguments, tmp_path) == arguments
+
+
+def read_back(shell: str, arguments: list[str], tmp_path: Path) -> object:
+    program = tmp_path / "show.py"
+    program.write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
+    return run_in_shell(shell, [str(program)], render_command(arguments))
+
+
+def run_wiki(shell: str, command: str) -> dict[str, Any]:
     """Run a printed wiki command as a shell reads it, and return its JSON."""
-    recorder = tmp_path / "wiki"
-    recorder.write_text(f'#!/bin/sh\nexec {sys.executable} -m wikizim --json "$@"\n')
-    recorder.chmod(0o755)
-    finished = subprocess.run(
-        ["/bin/sh", "-c", f'PATH="{tmp_path}:$PATH"; {command}'],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    result: dict[str, Any] = json.loads(finished.stdout)
+    result: dict[str, Any] = run_in_shell(shell, ["-m", "wikizim", "--json"], command)
     return result
+
+
+def run_in_shell(shell: str, python_arguments: list[str], command: str) -> Any:
+    """Run a printed command, with Python in the place of wiki, and return its JSON."""
+    program = [sys.executable, *python_arguments]
+    text = command.removeprefix("wiki ")
+    invocation: str | list[str]
+    script = None
+    if shell == "sh":
+        # Windows and Git's sh disagree about backslashes in a command line.
+        invocation, script = ["sh", "-s"], f"{shlex.join(program)} {text}\n"
+    elif shell == "cmd":
+        invocation = f'cmd /d /s /c "{subprocess.list2cmdline(program)} {text}"'
+    else:
+        quoted = " ".join(f"'{part}'" for part in program)
+        invocation = [shell, "-NoProfile", "-Command", f"& {quoted} {text}"]
+    finished = subprocess.run(
+        invocation, input=script, capture_output=True, encoding="utf-8", check=True
+    )
+    return json.loads(finished.stdout)
