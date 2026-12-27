@@ -18,7 +18,10 @@ from wikizim.cli import ARCHIVE_VARIABLE, main
 from wikizim.render import render_command
 from wikizim.shell import shell_among
 
-SHELLS = [name for name in ("sh", "pwsh", "powershell", "cmd") if shutil.which(name)]
+SHELLS = [
+    pytest.param(name, marks=pytest.mark.skipif(not shutil.which(name), reason=f"needs {name}"))
+    for name in ("sh", "pwsh", "powershell", "cmd")
+]
 
 
 @pytest.fixture(autouse=True)
@@ -258,8 +261,6 @@ def test_command_keeps_its_arguments_in_every_shell(shell: str, tmp_path: Path) 
         "1e3",
         "C:\\a b\\c",
     ]
-    if sys.platform == "win32":
-        arguments += ["That's Entertainment!", "Wow! & echo x"]
     arguments += ["--", "-a.b", "-ite"]
     assert read_back(shell, arguments, tmp_path) == arguments
 
@@ -271,6 +272,8 @@ def test_command_escapes_for_the_shell_that_runs_wiki(shell: str, tmp_path: Path
     arguments = [
         "Ca$h",
         "Wow!x",
+        "That's Entertainment!",
+        "Wow! & echo HIT",
         "`tick`",
         "\\\\server\\x",
         "a \u201cb\u201d",
@@ -282,6 +285,30 @@ def test_command_escapes_for_the_shell_that_runs_wiki(shell: str, tmp_path: Path
         'a\\"b|c>d<e^f',
         "100% %PATH% x",
     ]
+    command = render_in_shell(shell, arguments, tmp_path)
+    assert read_back(shell, arguments, tmp_path, command) == arguments
+
+
+@pytest.mark.skipif(not shutil.which("sh"), reason="needs sh")
+def test_command_is_safe_from_history_expansion(tmp_path: Path) -> None:
+    # On Windows, the first bash on PATH can be the one that starts WSL.
+    bash = shutil.which("bash", path=Path(shutil.which("sh") or "").parent)
+    if not bash:
+        pytest.skip("needs bash")
+    arguments = ["!Kung people", "!!! (band)", "That's Entertainment!", "it's !x"]
+    command = render_in_shell("sh", arguments, tmp_path)
+    program = shlex.join(
+        [sys.executable, "-c", "import json, sys; print(json.dumps(sys.argv[1:]))"]
+    )
+    # An interactive bash has these options on.
+    script = f"set -o history -o histexpand\n: previous\n{program} {command}\n"
+    finished = subprocess.run([bash, "-s"], input=script, capture_output=True, encoding="utf-8")
+    assert finished.stdout, finished.stderr
+    assert json.loads(finished.stdout) == ["wiki", *arguments]
+
+
+def render_in_shell(shell: str, arguments: list[str], tmp_path: Path) -> str:
+    """Return the command that wiki prints when this shell runs it."""
     program = tmp_path / "render.py"
     program.write_text(
         "import json, sys\nfrom pathlib import Path\n"
@@ -291,8 +318,8 @@ def test_command_escapes_for_the_shell_that_runs_wiki(shell: str, tmp_path: Path
     )
     names = tmp_path / "names.json"
     names.write_text(json.dumps(arguments))
-    command = run_in_shell(shell, [str(program), str(names)], "")
-    assert read_back(shell, arguments, tmp_path, command) == arguments
+    command: str = run_in_shell(shell, [str(program), str(names)], "")
+    return command
 
 
 @pytest.mark.parametrize(
@@ -301,6 +328,7 @@ def test_command_escapes_for_the_shell_that_runs_wiki(shell: str, tmp_path: Path
         (["python.exe", "python.exe", "wiki.exe", "bash.exe", "pwsh.exe"], "sh"),
         (["python3.15.exe", "uv.exe", "cmd.exe", "pwsh.exe"], "cmd"),
         (["Python.exe", "PowerShell.exe"], "powershell"),
+        (["python.exe", "wiki.exe", "timeout.exe", "timeout.exe"], "sh"),
         # Another program will show the command, so the shell is unknown.
         (["python.exe", "wiki.exe", "code.exe", "cmd.exe"], "pwsh"),
         (["python.exe"], "pwsh"),

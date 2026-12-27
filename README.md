@@ -68,6 +68,8 @@ wiki read "Electron" --section 4.1 --include-refs
 
 From a checkout, `uv run python -m wikizim` runs the same interface. Put options before `--` when an
 article name or query starts with a hyphen (for example, `wiki read -- "-ite"`).
+Git Bash on Windows changes a name that starts with a slash into a file path,
+unless the command starts with `MSYS_NO_PATHCONV=1`.
 
 ### Commands
 
@@ -95,7 +97,7 @@ installed version.
 - **Pagination:** When `wiki search` or `wiki read` truncates output, it
   prints a continuation command with the next `--offset` and all other options
   preserved. Its quoting works in sh, PowerShell, and cmd, unless a name has a
-  character such as `$`, `"`, or a backtick. Such a command is only for the
+  character such as `$`, `!`, `"`, or a backtick. Such a command is only for the
   shell that ran `wiki`: sh on Linux and macOS, and on Windows the shell that
   `wiki` detects, or PowerShell 7 if it detects none. Do not paste it into
   another shell, which might run part of the name as a command.

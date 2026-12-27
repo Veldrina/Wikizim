@@ -20,7 +20,12 @@ SHELLS = {
     "zsh.exe": "sh",
     "cmd.exe": "cmd",
     "powershell.exe": "powershell",
+    "powershell_ise.exe": "powershell",
     "pwsh.exe": "pwsh",
+    # Git Bash runs these in its own place, so it is no longer their parent.
+    "env.exe": "sh",
+    "timeout.exe": "sh",
+    "xargs.exe": "sh",
 }
 # The programs that can stand between a shell and this process.
 LAUNCHER = re.compile(r"(python[\d.]*w?|pyw?|uvx?|wiki)\.exe")
@@ -30,9 +35,8 @@ def quote(argument: str) -> str:
     """Quote an argument, in a way that every shell understands if there is one."""
     if BARE_ARGUMENT.fullmatch(argument):
         return argument
-    # Interactive bash and zsh also expand "!". Windows shells do not, apart
-    # from Git Bash, and there double quotes keep the command portable.
-    history = "!" in argument and sys.platform != "win32"
+    # Interactive bash and zsh also expand "!", from the command history.
+    history = "!" in argument and detect_shell() == "sh"
     if not history and not SPECIAL_IN_DOUBLE_QUOTES.search(argument):
         return f'"{argument}"'
     return quote_for(detect_shell(), argument)
