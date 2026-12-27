@@ -13,6 +13,7 @@ package with a `src/` layout, and supports Python 3.11 and newer.
 | `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
 | `src/wikizim/wiki.py` | `ZimWiki`: the library interface. |
 | `src/wikizim/render.py`, `cli.py` | The `wiki` command. |
+| `src/wikizim/shell.py` | Quotes the commands that `wiki` prints, for the shell that runs it. |
 | `scripts/` | The recipes that are too long for the `justfile`. |
 | `skills/wikipedia/` | The agent skill. Update it when the command changes. |
 

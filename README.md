@@ -94,11 +94,11 @@ installed version.
   a section includes its subsections unless `--no-subsections` is passed.
 - **Pagination:** When `wiki search` or `wiki read` truncates output, it
   prints a continuation command with the next `--offset` and all other options
-  preserved. Its quoting works in sh, PowerShell, and cmd, with two exceptions.
-  A name with a character such as `$`, `"`, or a backtick is quoted for sh, or
-  on Windows for PowerShell 7. Do not paste such a command into cmd, which can
-  run the text after an `&` as another command. cmd also replaces a variable
-  such as `%PATH%` inside any quotes.
+  preserved. Its quoting works in sh, PowerShell, and cmd, unless a name has a
+  character such as `$`, `"`, or a backtick. Such a command is only for the
+  shell that ran `wiki`: sh on Linux and macOS, and on Windows the shell that
+  `wiki` detects, or PowerShell 7 if it detects none. Do not paste it into
+  another shell, which might run part of the name as a command.
 - **Encoding:** Output is always UTF-8. If PowerShell garbles it in a pipe or a
   variable, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first.
 - **Redirects and disambiguation pages:** Article lookups follow ZIM redirects

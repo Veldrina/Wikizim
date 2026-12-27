@@ -16,6 +16,7 @@ import pytest
 from wikizim import __version__
 from wikizim.cli import ARCHIVE_VARIABLE, main
 from wikizim.render import render_command
+from wikizim.shell import shell_among
 
 SHELLS = [name for name in ("sh", "pwsh", "powershell", "cmd") if shutil.which(name)]
 
@@ -263,24 +264,59 @@ def test_command_keeps_its_arguments_in_every_shell(shell: str, tmp_path: Path) 
     assert read_back(shell, arguments, tmp_path) == arguments
 
 
-@pytest.mark.parametrize("shell", [name for name in SHELLS if name != "cmd"])
-def test_command_escapes_what_double_quotes_do_not(shell: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize("shell", SHELLS)
+def test_command_escapes_for_the_shell_that_runs_wiki(shell: str, tmp_path: Path) -> None:
     if shell != "sh" and sys.platform != "win32":
         pytest.skip("Commands are for sh here.")
-    arguments = ["Ca$h", "Wow!x", "`tick`", "\\\\server\\x", "a \u201cb\u201d"]
-    if shell != "sh" or sys.platform != "win32":
-        # The one case without a common spelling, so it is for the usual shell.
-        arguments.append("it's $5 \u2019")
-    if shell != "powershell":
-        # Windows PowerShell drops the backslash however it is quoted.
-        arguments.append("a b\\")
-    assert read_back(shell, arguments, tmp_path) == arguments
+    arguments = [
+        "Ca$h",
+        "Wow!x",
+        "`tick`",
+        "\\\\server\\x",
+        "a \u201cb\u201d",
+        "it's $5 \u2019",
+        "a b\\",
+        '"Granite and Basalt"',
+        '"Granite" (band)',
+        'a "b" & echo HIT',
+        'a\\"b|c>d<e^f',
+        "100% %PATH% x",
+    ]
+    program = tmp_path / "render.py"
+    program.write_text(
+        "import json, sys\nfrom pathlib import Path\n"
+        "from wikizim.render import render_command\n"
+        "arguments = json.loads(Path(sys.argv[1]).read_text())\n"
+        "print(json.dumps(render_command(arguments)))\n"
+    )
+    names = tmp_path / "names.json"
+    names.write_text(json.dumps(arguments))
+    command = run_in_shell(shell, [str(program), str(names)], "")
+    assert read_back(shell, arguments, tmp_path, command) == arguments
 
 
-def read_back(shell: str, arguments: list[str], tmp_path: Path) -> object:
+@pytest.mark.parametrize(
+    ("ancestors", "shell"),
+    [
+        (["python.exe", "python.exe", "wiki.exe", "bash.exe", "pwsh.exe"], "sh"),
+        (["python3.15.exe", "uv.exe", "cmd.exe", "pwsh.exe"], "cmd"),
+        (["Python.exe", "PowerShell.exe"], "powershell"),
+        # Another program will show the command, so the shell is unknown.
+        (["python.exe", "wiki.exe", "code.exe", "cmd.exe"], "pwsh"),
+        (["python.exe"], "pwsh"),
+        ([], "pwsh"),
+    ],
+)
+def test_shell_is_the_nearest_program_that_is_no_launcher(ancestors: list[str], shell: str) -> None:
+    assert shell_among(ancestors) == shell
+
+
+def read_back(
+    shell: str, arguments: list[str], tmp_path: Path, command: str | None = None
+) -> object:
     program = tmp_path / "show.py"
     program.write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
-    return run_in_shell(shell, [str(program)], render_command(arguments))
+    return run_in_shell(shell, [str(program)], command or render_command(arguments))
 
 
 def run_wiki(shell: str, command: str) -> dict[str, Any]:

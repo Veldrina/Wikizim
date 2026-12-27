@@ -1,9 +1,5 @@
 """Render results as Markdown for the command line."""
 
-import re
-import shlex
-import sys
-
 from wikizim.article import join_blocks
 from wikizim.models import (
     ArchiveInfo,
@@ -15,13 +11,7 @@ from wikizim.models import (
     SearchHit,
     SearchResult,
 )
-
-# Shells disagree about most other characters. PowerShell, for example, gives
-# a meaning to "@" and splits "-a.b" in two.
-BARE_ARGUMENT = re.compile(r"--|(--)?[A-Za-z0-9_][A-Za-z0-9_/.:=+-]*")
-# What a shell expands inside double quotes, or takes for their end. PowerShell
-# also accepts curly quotes, and sh reads a backslash before some characters.
-SPECIAL_IN_DOUBLE_QUOTES = re.compile(r"""["$`\u201c\u201d\u201e]|\\\\|\\$""")
+from wikizim.shell import quote
 
 
 def render_info(info: ArchiveInfo) -> str:
@@ -108,22 +98,7 @@ def render_read(result: ReadResult, next_command: str) -> str:
 
 def render_command(arguments: list[str]) -> str:
     """Return a command that a shell reads back as the same arguments."""
-    return " ".join(["wiki", *(_quote(argument) for argument in arguments)])
-
-
-def _quote(argument: str) -> str:
-    if BARE_ARGUMENT.fullmatch(argument):
-        return argument
-    # sh, PowerShell, and cmd all understand these, but not each other's escapes.
-    # Interactive bash and zsh also expand "!". On Windows it stays in double
-    # quotes, because the single quotes below are for PowerShell alone.
-    history = "!" in argument and sys.platform != "win32"
-    if not history and not SPECIAL_IN_DOUBLE_QUOTES.search(argument):
-        return f'"{argument}"'
-    if sys.platform == "win32":
-        # PowerShell also ends the string at a curly single quote.
-        return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", argument) + "'"
-    return shlex.quote(argument)
+    return " ".join(["wiki", *map(quote, arguments)])
 
 
 def _render_header(article: ArticleHeader) -> str:
