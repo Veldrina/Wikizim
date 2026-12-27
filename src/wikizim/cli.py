@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from itertools import takewhile
 from pathlib import Path
 from typing import Any, NoReturn
+from urllib.parse import unquote
 
 from wikizim import __version__, render
 from wikizim.models import NotFoundError, UsageError, WikiError
@@ -79,6 +80,19 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def parse_arguments(arguments: Sequence[str]) -> argparse.Namespace:
+    """Parse the arguments of wiki, and undo the encoding that --encoded announces."""
+    options = build_parser().parse_args(arguments)
+    if options.encoded:
+        for name, value in vars(options).items():
+            if isinstance(value, str):
+                setattr(options, name, unquote(value))
+            elif isinstance(value, list):
+                setattr(options, name, [unquote(item) for item in value])
+        options.encoded = False
+    return options
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run wiki and return its exit status."""
     _write_utf8()
@@ -86,7 +100,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # A usage error ends parsing early, so look for the flag directly first.
     wants_json = "--json" in takewhile(lambda argument: argument != "--", arguments)
     try:
-        options = build_parser().parse_args(arguments)
+        options = parse_arguments(arguments)
         wants_json = options.json
         print(_run(options))
     except WikiError as error:
@@ -177,6 +191,12 @@ def _add_common_options(parser: argparse.ArgumentParser, default: str | None) ->
         f"{DEFAULT_ARCHIVE_PATTERN} in the data directory.",
     )
     parser.add_argument("--json", action="store_true", default=default or False, help="Print JSON.")
+    parser.add_argument(
+        "--encoded",
+        action="store_true",
+        default=default or False,
+        help="Decode %%XX in every argument, for characters that a shell would change.",
+    )
 
 
 def _add_article(parser: argparse.ArgumentParser) -> None:

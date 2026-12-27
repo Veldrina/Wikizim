@@ -14,9 +14,8 @@ from typing import Any
 import pytest
 
 from wikizim import __version__
-from wikizim.cli import ARCHIVE_VARIABLE, main
+from wikizim.cli import ARCHIVE_VARIABLE, main, parse_arguments
 from wikizim.render import render_command
-from wikizim.shell import shell_among
 
 SHELLS = [
     pytest.param(name, marks=pytest.mark.skipif(not shutil.which(name), reason=f"needs {name}"))
@@ -233,7 +232,7 @@ def test_printed_continuation_runs_in_a_shell(
 
 
 @pytest.mark.parametrize("shell", SHELLS)
-@pytest.mark.parametrize("query", ["the granite's", "-granite"])
+@pytest.mark.parametrize("query", ["the granite's", "-granite", '"granite"!'])
 def test_printed_search_continuation_runs_in_a_shell(
     capsys: pytest.CaptureFixture[str], shell: str, query: str
 ) -> None:
@@ -262,89 +261,45 @@ def test_command_keeps_its_arguments_in_every_shell(shell: str, tmp_path: Path) 
         "C:\\a b\\c",
     ]
     arguments += ["--", "-a.b", "-ite"]
-    assert read_back(shell, arguments, tmp_path) == arguments
+    assert read_back(shell, render_command(arguments), tmp_path) == arguments
 
 
 @pytest.mark.parametrize("shell", SHELLS)
-def test_command_escapes_for_the_shell_that_runs_wiki(shell: str, tmp_path: Path) -> None:
-    if shell != "sh" and sys.platform != "win32":
-        pytest.skip("Commands are for sh here.")
-    arguments = [
+def test_command_encodes_what_shells_would_change(shell: str, tmp_path: Path) -> None:
+    names = [
         "Ca$h",
-        "Wow!x",
+        "!Kung people",
+        "!!! (band)",
         "That's Entertainment!",
-        "Wow! & echo HIT",
         "`tick`",
         "\\\\server\\x",
-        "a \u201cb\u201d",
-        "it's $5 \u2019",
         "a b\\",
+        "a \u201cb\u201d",
         '"Granite and Basalt"',
-        '"Granite" (band)',
         'a "b" & echo HIT',
-        'a\\"b|c>d<e^f',
-        "100% %PATH% x",
+        "100%25",
     ]
-    command = render_in_shell(shell, arguments, tmp_path)
-    assert read_back(shell, arguments, tmp_path, command) == arguments
+    if sys.platform == "win32":
+        names.append("/pol/")
+    for name in names:
+        command = render_command(["read", name, "--section", f"100% {name}"])
+        options = parse_arguments(read_back(shell, command, tmp_path))
+        assert (options.article, options.section) == (name, [f"100% {name}"])
 
 
-@pytest.mark.skipif(not shutil.which("sh"), reason="needs sh")
-def test_command_is_safe_from_history_expansion(tmp_path: Path) -> None:
-    # On Windows, the first bash on PATH can be the one that starts WSL.
-    bash = shutil.which("bash", path=Path(shutil.which("sh") or "").parent)
-    if not bash:
-        pytest.skip("needs bash")
-    arguments = ["!Kung people", "!!! (band)", "That's Entertainment!", "it's !x"]
-    command = render_in_shell("sh", arguments, tmp_path)
-    program = shlex.join(
-        [sys.executable, "-c", "import json, sys; print(json.dumps(sys.argv[1:]))"]
-    )
-    # An interactive bash has these options on.
-    script = f"set -o history -o histexpand\n: previous\n{program} {command}\n"
-    finished = subprocess.run([bash, "-s"], input=script, capture_output=True, encoding="utf-8")
-    assert finished.stdout, finished.stderr
-    assert json.loads(finished.stdout) == ["wiki", *arguments]
+def test_continuation_of_an_encoded_command_is_encoded_once(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["search", "--encoded", "--limit=1", "granite%21"]) == 0
+    assert 'wiki search --encoded "granite%21" --limit 1 --offset 1]' in capsys.readouterr().out
 
 
-def render_in_shell(shell: str, arguments: list[str], tmp_path: Path) -> str:
-    """Return the command that wiki prints when this shell runs it."""
-    program = tmp_path / "render.py"
-    program.write_text(
-        "import json, sys\nfrom pathlib import Path\n"
-        "from wikizim.render import render_command\n"
-        "arguments = json.loads(Path(sys.argv[1]).read_text())\n"
-        "print(json.dumps(render_command(arguments)))\n"
-    )
-    names = tmp_path / "names.json"
-    names.write_text(json.dumps(arguments))
-    command: str = run_in_shell(shell, [str(program), str(names)], "")
-    return command
-
-
-@pytest.mark.parametrize(
-    ("ancestors", "shell"),
-    [
-        (["python.exe", "python.exe", "wiki.exe", "bash.exe", "pwsh.exe"], "sh"),
-        (["python3.15.exe", "uv.exe", "cmd.exe", "pwsh.exe"], "cmd"),
-        (["Python.exe", "PowerShell.exe"], "powershell"),
-        (["python.exe", "wiki.exe", "timeout.exe", "timeout.exe"], "sh"),
-        # Another program will show the command, so the shell is unknown.
-        (["python.exe", "wiki.exe", "code.exe", "cmd.exe"], "pwsh"),
-        (["python.exe"], "pwsh"),
-        ([], "pwsh"),
-    ],
-)
-def test_shell_is_the_nearest_program_that_is_no_launcher(ancestors: list[str], shell: str) -> None:
-    assert shell_among(ancestors) == shell
-
-
-def read_back(
-    shell: str, arguments: list[str], tmp_path: Path, command: str | None = None
-) -> object:
+def read_back(shell: str, command: str, tmp_path: Path) -> list[str]:
+    """Return the arguments that a program gets when a shell runs a printed command."""
     program = tmp_path / "show.py"
     program.write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
-    return run_in_shell(shell, [str(program)], command or render_command(arguments))
+    arguments: list[str] = run_in_shell(shell, [str(program)], command)
+    return arguments
 
 
 def run_wiki(shell: str, command: str) -> dict[str, Any]:
@@ -361,7 +316,9 @@ def run_in_shell(shell: str, python_arguments: list[str], command: str) -> Any:
     script = None
     if shell == "sh":
         # Windows and Git's sh disagree about backslashes in a command line.
-        invocation, script = ["sh", "-s"], f"{shlex.join(program)} {text}\n"
+        # An interactive bash has these options on, and expands "!".
+        history = '[ -z "$BASH" ] || set -o history -o histexpand'
+        invocation, script = ["sh", "-s"], f"{history}\n{shlex.join(program)} {text}\n"
     elif shell == "cmd":
         invocation = f'cmd /d /s /c "{subprocess.list2cmdline(program)} {text}"'
     else:

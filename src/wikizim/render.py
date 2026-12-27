@@ -1,5 +1,9 @@
 """Render results as Markdown for the command line."""
 
+import re
+import sys
+from urllib.parse import quote
+
 from wikizim.article import join_blocks
 from wikizim.models import (
     ArchiveInfo,
@@ -11,7 +15,16 @@ from wikizim.models import (
     SearchHit,
     SearchResult,
 )
-from wikizim.shell import quote
+
+# Shells disagree about most other characters. PowerShell, for example, gives
+# a meaning to "@" and splits "-a.b" in two.
+BARE_ARGUMENT = re.compile(r"--|(--)?[A-Za-z0-9_][A-Za-z0-9_/.:=+-]*")
+# What sh, PowerShell, or cmd changes inside double quotes, or takes for their
+# end. No escape works in all of them.
+UNSAFE = r"""["$`!\u201c\u201d\u201e]|\\\\|\\$"""
+if sys.platform == "win32":
+    # Git Bash turns a name that starts with a slash into a file path.
+    UNSAFE += "|^/"
 
 
 def render_info(info: ArchiveInfo) -> str:
@@ -97,8 +110,17 @@ def render_read(result: ReadResult, next_command: str) -> str:
 
 
 def render_command(arguments: list[str]) -> str:
-    """Return a command that a shell reads back as the same arguments."""
-    return " ".join(["wiki", *map(quote, arguments)])
+    """Return a command that sh, PowerShell, and cmd read as the same arguments."""
+    if any(re.search(UNSAFE, argument) for argument in arguments):
+        command, *rest = (
+            re.sub(f"%|{UNSAFE}", lambda match: quote(match[0], safe=""), argument)
+            for argument in arguments
+        )
+        arguments = [command, "--encoded", *rest]
+    quoted = (
+        argument if BARE_ARGUMENT.fullmatch(argument) else f'"{argument}"' for argument in arguments
+    )
+    return " ".join(["wiki", *quoted])
 
 
 def _render_header(article: ArticleHeader) -> str:

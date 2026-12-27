@@ -33,11 +33,10 @@ compatibility: Requires the `wiki` command from the wikizim project and a Kiwix 
 Quote every article name. Many contain parentheses or apostrophes. Use double
 quotes, as in `wiki read "Newton's laws of motion"`, but single quotes around a
 name with a dollar sign, as in `wiki read 'A$AP Rocky'`, except in cmd. In Git
-Bash on Windows, put `MSYS_NO_PATHCONV=1` before `wiki` if a name starts with a
-slash.
-Put options first and `--` before a name that starts with a hyphen. Run
-`wiki COMMAND --help` for the remaining options, such as `--include-refs` for
-citations and `--json` for structured output.
+Bash on Windows, write a slash at the start of a name as `%2F`, and add
+`--encoded`. Put options first and `--` before a name that starts with a hyphen.
+Run `wiki COMMAND --help` for the remaining options, such as `--include-refs`
+for citations and `--json` for structured output.
 
 ## Recovering from a miss
 

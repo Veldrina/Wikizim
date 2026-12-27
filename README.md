@@ -68,8 +68,8 @@ wiki read "Electron" --section 4.1 --include-refs
 
 From a checkout, `uv run python -m wikizim` runs the same interface. Put options before `--` when an
 article name or query starts with a hyphen (for example, `wiki read -- "-ite"`).
-Git Bash on Windows changes a name that starts with a slash into a file path,
-unless the command starts with `MSYS_NO_PATHCONV=1`.
+Git Bash on Windows changes a name that starts with a slash into a file path.
+Write the slash as `%2F` there, and add `--encoded`.
 
 ### Commands
 
@@ -82,8 +82,8 @@ unless the command starts with `MSYS_NO_PATHCONV=1`.
 | `wiki read ARTICLE` | Read the full article or selected sections in character-bounded pages. The infobox is read only with `--section infobox`. | `--section ID_OR_HEADING` (repeatable), `--no-subsections`, `--offset N` (`0`), `--max-chars N` (`10000`), `--include-links`, `--include-refs` |
 
 Run `wiki COMMAND --help` for full option details. Common flags accepted by
-every command are `--zim PATH` and `--json`; `wiki --version` prints the
-installed version.
+every command are `--zim PATH`, `--json`, and `--encoded`, which decodes `%XX` in
+every argument. `wiki --version` prints the installed version.
 
 ### Behavior notes
 
@@ -96,11 +96,9 @@ installed version.
   a section includes its subsections unless `--no-subsections` is passed.
 - **Pagination:** When `wiki search` or `wiki read` truncates output, it
   prints a continuation command with the next `--offset` and all other options
-  preserved. Its quoting works in sh, PowerShell, and cmd, unless a name has a
-  character such as `$`, `!`, `"`, or a backtick. Such a command is only for the
-  shell that ran `wiki`: sh on Linux and macOS, and on Windows the shell that
-  `wiki` detects, or PowerShell 7 if it detects none. Do not paste it into
-  another shell, which might run part of the name as a command.
+  preserved. It works in sh, PowerShell, and cmd. If it contains a character
+  that they treat differently, such as `$`, `!`, or `"`, that character is
+  percent-encoded, and `--encoded` tells `wiki` to decode it.
 - **Encoding:** Output is always UTF-8. If PowerShell garbles it in a pipe or a
   variable, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first.
 - **Redirects and disambiguation pages:** Article lookups follow ZIM redirects
@@ -164,7 +162,7 @@ Dependabot can update `uv.lock` on Python 3.11; CI exercises that minimum.
 ```sh
 uv sync                            # Install the locked development environment.
 uv run just hooks-install          # Install the pre-commit hook (runs `just lint`).
-uv run just check                  # Run lint, type-check, wheel-check, and tests.
+uv run just check                  # Run lint, type-check, and tests.
 uv run just test-archive PATH.zim  # Run integration checks against a real Kiwix archive.
 ```
 
@@ -188,8 +186,8 @@ local drive.
 
 `uv run just clean` removes build output, tool caches, and `.venv`. On Windows
 it leaves `.venv`, because `just` runs from there and Windows cannot delete a
-running program. The recipe then prints the commands that remove it from
-PowerShell, cmd, or any shell with Git. `uv sync` creates it again.
+running program. The recipe then prints the command that removes it. `uv sync`
+creates it again.
 
 ## Releasing
 
