@@ -13,7 +13,6 @@ package with a `src/` layout, and supports Python 3.11 and newer.
 | `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
 | `src/wikizim/wiki.py` | `ZimWiki`: the library interface. |
 | `src/wikizim/render.py`, `cli.py` | The `wiki` command. |
-| `src/wikizim/shell.py` | Quotes the commands that `wiki` prints, for the shell that runs it. |
 | `scripts/` | The recipes that are too long for the `justfile`. |
 | `skills/wikipedia/` | The agent skill. Update it when the command changes. |
 
@@ -40,10 +39,9 @@ unless it is also installed globally.
 | `just lint` | Runs ruff, ruff format in check mode, actionlint, and zizmor. Read-only. |
 | `just format` | Applies ruff format and the safe ruff fixes. |
 | `just type-check` | Runs mypy in strict mode. |
-| `just wheel-check` | Checks that every dependency has a wheel on every supported platform. |
 | `just test` | Runs pytest with a 90% branch-coverage floor. |
 | `just test-archive <path>` | Tests against a real archive. Run it after changing the parser. |
-| `just check` | Runs lint, type-check, wheel-check, and test. Run it before every commit. |
+| `just check` | Runs lint, type-check, and test. Run it before every commit. |
 | `just build package-check` | Builds the package, installs the wheel in a clean environment, and smoke-tests it. |
 | `just install-command` | Installs the `wiki` command with the locked dependencies. |
 | `just install-tool` | Runs `install-command` and links the skill into the home directory. |
@@ -61,8 +59,8 @@ unless it is also installed globally.
   a week. Do not remove it to get a newer release; wait for the release to
   age.
 - Every dependency must have a wheel for every supported platform and Python
-  version, so that nobody needs a compiler. `no-build` in `pyproject.toml` and
-  `just wheel-check` enforce this. The only exception is `actionlint-py`, whose
+  version, so that nobody needs a compiler. `no-build` and
+  `required-environments` in `pyproject.toml` enforce this. The only exception is `actionlint-py`, whose
   build downloads a checksummed executable. On Windows it needs Python 3.13 or
   newer, and so does `just lint`.
 - The project runs on Windows without bash. A recipe line must mean the same in
@@ -70,7 +68,7 @@ unless it is also installed globally.
 - `just` is locked in `.venv` on purpose, so that uv is the only tool to
   install. The cost is that `just clean` cannot delete `.venv` on Windows, where
   a running program cannot be deleted. Do not work around this with a
-  background process; the recipe prints the commands to run instead.
+  background process; the recipe prints the command to run instead.
 - The version exists only in `pyproject.toml`. Change it with
   `just release`. Code reads it with `importlib.metadata.version()`.
 - Workflows call `uv run --locked just` recipes and nothing else, apart from
@@ -88,7 +86,7 @@ unless it is also installed globally.
 - Each test-matrix leg sets `UV_PYTHON`. Without it, uv follows
   `.python-version` and every leg tests the same interpreter.
 - A Python version in the test matrix is a support claim. Keep the matrix,
-  the classifiers, `requires-python`, ruff's `target-version`, and mypy's
-  `python_version` consistent.
+  the classifiers, `requires-python`, `required-environments`, ruff's
+  `target-version`, and mypy's `python_version` consistent.
 - The pre-commit hook runs `just lint` and changes nothing. If it fails, run
   `just format`, then commit again.

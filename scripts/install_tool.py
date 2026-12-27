@@ -1,12 +1,10 @@
-"""Install the wiki command, and link its skill for Claude Code and Codex."""
+"""Link the skill for Claude Code and Codex. `just install-tool` runs this."""
 
 import os
 import sys
 from pathlib import Path
 
-import install_command
-
-SKILL = install_command.ROOT / "skills" / "wikipedia"
+SKILL = Path(__file__).resolve().parent.parent / "skills" / "wikipedia"
 LINKS = [Path.home() / agent / "skills" / SKILL.name for agent in (".claude", ".agents")]
 
 
@@ -37,8 +35,6 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
-    if status := install_command.main():
-        return status
     for link in LINKS:
         if not is_linked(link):
             link.parent.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,4 @@
-"""Tests for the scripts that delete, move, or link files."""
+"""Tests for the scripts that move or link files."""
 
 import os
 import shutil
@@ -9,13 +9,6 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
-INSTALL_COMMAND_STUB = """\
-from pathlib import Path
-ROOT = Path(__file__).resolve().parent.parent
-def main() -> int:
-    print("command installed")
-    return 0
-"""
 
 
 @pytest.fixture
@@ -43,22 +36,6 @@ def run_script(project: Path, name: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         encoding="utf-8",
     )
-
-
-def test_clean_removes_only_generated_files(project: Path) -> None:
-    for name in ("build", "dist", ".venv", "src"):
-        (project / name).mkdir()
-        (project / name / "file").touch()
-    (project / ".coverage").touch()
-
-    finished = run_script(project, "clean.py")
-
-    assert finished.returncode == 0, finished.stderr
-    # Windows cannot delete the environment that runs just.
-    kept = {".venv"} if sys.platform == "win32" else set()
-    assert {path.name for path in project.iterdir()} == {".git", "scripts", "src"} | kept
-    assert (project / "src" / "file").exists()
-    assert ("Remove-Item" in finished.stdout) == bool(kept)
 
 
 def test_install_hook_backs_up_the_existing_hook_once(project: Path) -> None:
@@ -115,14 +92,12 @@ def test_install_tool_keeps_another_skill(project: Path) -> None:
     finished = run_script(project, "install_tool.py")
 
     assert finished.returncode == 1
-    assert "command installed" not in finished.stdout
     assert (other / "SKILL.md").read_text() == "other"
     assert not ours.exists()
 
 
 def prepare_skill(project: Path) -> list[Path]:
     """Create the skill, and return where its links belong."""
-    (project / "scripts" / "install_command.py").write_text(INSTALL_COMMAND_STUB)
     skill = project / "skills" / "wikipedia"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("skill")

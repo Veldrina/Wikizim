@@ -33,10 +33,6 @@ format:
 type-check:
     uv run --locked mypy src tests scripts
 
-# Check that every dependency has a wheel on every supported platform.
-wheel-check:
-    uv run --locked python scripts/wheel_check.py
-
 # Run the test suite. Extra arguments go to pytest.
 test *args:
     uv run --locked pytest {{ args }}
@@ -46,7 +42,7 @@ test-archive $TEST_WIKI_ZIM_PATH:
     uv run --locked pytest --no-cov tests/test_real_archive.py
 
 # Run every check that CI runs on the source tree.
-check: lint type-check wheel-check test
+check: lint type-check test
 
 # Install the pre-commit hook, which runs `just lint`.
 hooks-install:
@@ -58,21 +54,29 @@ build:
 
 # Install the built wheel into a clean environment and smoke-test it.
 package-check: build
-    uv run --locked python scripts/package_check.py
+    uv run --isolated --no-project --with dist/wikizim-{{ `uv version --short` }}-py3-none-any.whl wiki --version
 
 # Bump the version, then commit and tag it. Does not push.
 release bump:
     uv run --locked python scripts/release.py {{ quote(bump) }}
 
+# `uv tool install` ignores uv.lock and .python-version, so pass both on.
 # Install the wiki command with the locked dependencies.
 install-command:
-    uv run --locked python scripts/install_command.py
+    uv export --quiet --locked --no-dev --no-emit-project --no-hashes --output-file build/constraints.txt
+    uv tool install --force --editable --no-build --python {{ trim(read(".python-version")) }} --constraints build/constraints.txt .
 
 # Install the wiki command, and link its skill for Claude Code and Codex.
-install-tool:
+install-tool: install-command
     uv run --locked python scripts/install_tool.py
 
-# `--no-project` lets this work with a stale lock or a broken environment.
-# Remove build output, tool caches, and, except on Windows, the virtual environment.
+# Remove build output, tool caches, and the virtual environment.
+[unix]
 clean:
-    uv run --no-project python scripts/clean.py
+    git clean -dffqX -- .coverage .mypy_cache .pytest_cache .ruff_cache .venv build dist htmlcov
+
+# Remove build output and tool caches, but not .venv, because just runs from it.
+[windows]
+clean:
+    git clean -dffqX -- .coverage .mypy_cache .pytest_cache .ruff_cache build dist htmlcov
+    @echo "Kept .venv, because Windows cannot delete it while just runs from it. To delete it too, run: git clean -dffX .venv"
