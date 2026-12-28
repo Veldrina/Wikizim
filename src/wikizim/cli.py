@@ -26,9 +26,6 @@ NO_SERVER = "off"
 DEFAULT_ARCHIVE_PATTERN = "wikipedia_en_all_*.zim"
 PARTIAL_ARCHIVE_MARK = "_mini_"
 
-# Tells the reader of a truncated result how to get the part at an offset.
-NextStep = Callable[[argparse.Namespace, int | None], str]
-
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
@@ -93,9 +90,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve.add_argument("--host", default="127.0.0.1", help="0.0.0.0 accepts other machines.")
     serve.add_argument("--port", type=int, default=discovery.PORT)
-    serve.add_argument(
-        "--no-discovery", action="store_true", help="Hide this server from 'wiki discover'."
-    )
     return parser
 
 
@@ -148,7 +142,7 @@ def _execute(options: argparse.Namespace, arguments: list[str]) -> int:
         return 0
     configured = os.environ.get(SERVER_VARIABLE) or _saved_server()
     if options.zim or configured == NO_SERVER:
-        return run_here(options, next_command)
+        return run_here(options)
     if configured:
         return _run_on_server(configured, options, arguments)
     try:
@@ -159,28 +153,27 @@ def _execute(options: argparse.Namespace, arguments: list[str]) -> int:
         except WikiError as no_server:
             no_archive.add_note(str(no_server))
             raise no_archive from None
-        status = _run_on_server(server, options, arguments)
-        # With --json, a failure is the only thing on stderr.
-        if not (status and options.json):
-            _warn(
-                f"There is no archive on this machine, so wiki uses {server}, which it found on "
-                f"this network. To undo this, delete {_server_file()}."
-            )
-        return status
-    return run_here(options, next_command)
+        _warn(
+            f"There is no archive on this machine, so wiki uses {server}, which it found on "
+            f"this network. To undo this, delete {_server_file()}."
+        )
+        return _run_on_server(server, options, arguments)
+    return run_here(options)
 
 
 def _run_on_server(server: str, options: argparse.Namespace, arguments: list[str]) -> int:
     """Run the command on the server, or here if the server does not answer."""
     try:
-        reply = remote.run(server, arguments, windows=render.IS_WINDOWS)
+        reply = remote.run(server, arguments)
     except remote.UnreachableError as unreachable:
         problem = str(unreachable)
         if not os.environ.get(SERVER_VARIABLE):
             # Do not look for it now. On another network, anybody could answer.
-            problem += " If it has a new address, run 'wiki discover'."
+            problem += (
+                " If its address changed, the user can save the new one with 'wiki discover'."
+            )
         try:
-            status = run_here(options, next_command)
+            status = run_here(options)
         except WikiError as error:
             error.add_note(problem)
             raise
@@ -237,7 +230,7 @@ def _serve(options: argparse.Namespace) -> None:
             "wikizim[server], or use the container image."
         ) from error
     print(f"wiki: serving {info.archive_path} ({info.snapshot_date})", file=sys.stderr)
-    server.serve(options.host, options.port, options.zim, discoverable=not options.no_discovery)
+    server.serve(options.host, options.port, options.zim)
 
 
 def _write_utf8() -> None:
@@ -248,10 +241,10 @@ def _write_utf8() -> None:
             stream.reconfigure(encoding="utf-8", errors=stream.errors)
 
 
-def run_here(options: argparse.Namespace, next_step: NextStep) -> int:
+def run_here(options: argparse.Namespace) -> int:
     """Answer from an archive on this machine."""
     wiki = ZimWiki(_archive_path(options.zim))
-    result, text = ARCHIVE_COMMANDS[options.command](wiki, options, next_step)
+    result, text = ARCHIVE_COMMANDS[options.command](wiki, options)
     for warning in getattr(result, "warnings", []):
         _warn(warning)
     print(json.dumps(dataclasses.asdict(result), ensure_ascii=False) if options.json else text)
@@ -262,12 +255,12 @@ def _warn(message: str) -> None:
     print(f"wiki: warning: {message}", file=sys.stderr)
 
 
-def _run_info(wiki: ZimWiki, options: argparse.Namespace, _: NextStep) -> tuple[Any, str]:
+def _run_info(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
     result = wiki.info()
     return result, render.render_info(result)
 
 
-def _run_search(wiki: ZimWiki, options: argparse.Namespace, next_step: NextStep) -> tuple[Any, str]:
+def _run_search(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
     result = wiki.search(
         options.query,
         mode=options.mode,
@@ -275,15 +268,15 @@ def _run_search(wiki: ZimWiki, options: argparse.Namespace, next_step: NextStep)
         offset=options.offset,
         snippets=not options.no_snippets,
     )
-    return result, render.render_search(result, next_step(options, result.next_offset))
+    return result, render.render_search(result, _next_command(options, result.next_offset))
 
 
-def _run_outline(wiki: ZimWiki, options: argparse.Namespace, _: NextStep) -> tuple[Any, str]:
+def _run_outline(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
     result = wiki.outline(options.article, include_lead=not options.no_lead)
     return result, render.render_outline(result)
 
 
-def _run_find(wiki: ZimWiki, options: argparse.Namespace, _: NextStep) -> tuple[Any, str]:
+def _run_find(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
     result = wiki.find(
         options.article,
         options.query,
@@ -295,7 +288,7 @@ def _run_find(wiki: ZimWiki, options: argparse.Namespace, _: NextStep) -> tuple[
     return result, render.render_find(result)
 
 
-def _run_read(wiki: ZimWiki, options: argparse.Namespace, next_step: NextStep) -> tuple[Any, str]:
+def _run_read(wiki: ZimWiki, options: argparse.Namespace) -> tuple[Any, str]:
     result = wiki.read(
         options.article,
         sections=options.section,
@@ -305,7 +298,7 @@ def _run_read(wiki: ZimWiki, options: argparse.Namespace, next_step: NextStep) -
         include_links=options.include_links,
         include_refs=options.include_refs,
     )
-    return result, render.render_read(result, next_step(options, result.next_offset))
+    return result, render.render_read(result, _next_command(options, result.next_offset))
 
 
 # The commands that need an archive.
@@ -371,9 +364,7 @@ def _archive_month(path: Path) -> str:
     return months[-1] if months else ""
 
 
-def next_command(
-    options: argparse.Namespace, next_offset: int | None, *, windows: bool = render.IS_WINDOWS
-) -> str:
+def _next_command(options: argparse.Namespace, next_offset: int | None) -> str:
     """Repeat the command with a new offset and every other option unchanged.
 
     An offset counts characters of the text that the other options produce,
@@ -397,10 +388,8 @@ def next_command(
             arguments += _option(flag, str(value))
     arguments += ["--offset", str(next_offset)]
     if any(value.startswith("-") for value in positional):
-        arguments = [*arguments, "--", *positional]
-    else:
-        arguments = [*positional, *arguments]
-    return render.render_command([options.command, *arguments], windows=windows)
+        return render.render_command([options.command, *arguments, "--", *positional])
+    return render.render_command([options.command, *positional, *arguments])
 
 
 def _option(flag: str, value: str) -> list[str]:

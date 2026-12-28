@@ -46,15 +46,13 @@ dev = [
     # an incomplete set of root certificates, which fails before Python 3.13.
     "actionlint-py>=1.7.12; sys_platform != 'win32' or python_version >= '3.13'",
     "lxml-stubs>=0.5.1",
-    "mcp>=2.4",
     "mypy>=2.4",
     "pre-commit>=4.6",
-    "pydantic>=2.12",
     "pytest>=9.1",
     "pytest-cov>=7.1",
     "ruff>=0.17.0",
     "rust-just>=1.59.0",
-    "starlette>=1.0",
+    "wikizim[server]",
     "zizmor>=1.30",
 ]
 
@@ -68,13 +66,6 @@ required-version = ">=0.12.18"
 # Refuse to compile a dependency, because its compiler would be a dependency
 # that this file does not list.
 no-build = true
-# Look for no solution elsewhere, such as PyPy or WebAssembly, because libzim or
-# another dependency has no wheel there.
-environments = [
-    "sys_platform == 'win32' and platform_python_implementation == 'CPython'",
-    "sys_platform == 'linux' and platform_python_implementation == 'CPython'",
-    "sys_platform == 'darwin' and platform_python_implementation == 'CPython'",
-]
 # Make `uv lock` refuse a version without a wheel for one of these. Name the
 # newest supported Python, because its wheels are the last to appear.
 required-environments = [

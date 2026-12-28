@@ -12,13 +12,13 @@ answer there.
 
 import json
 import secrets
+import select
 import socket
 import sys
 import time
+from contextlib import suppress
 from ipaddress import IPv4Address
-from selectors import EVENT_READ, DefaultSelector
 from threading import Thread
-from typing import Any
 
 # The usual port for HTTP, and the only one for broadcasts. A client has to know
 # where to ask, but the answer contains the HTTP port, so only that one can change.
@@ -27,49 +27,40 @@ PORT = 9454
 SEARCH_SECONDS = 1.0
 # A datagram can get lost, so ask again.
 REPEAT_SECONDS = 0.4
-# A server ignores a shorter request. As its answer is shorter than this, it
-# is of no use to somebody who wants to flood another machine.
-REQUEST_BYTES = 256
-MAX_DATAGRAM_BYTES = 9000
+MAX_DATAGRAM_BYTES = 1024
 
 
 def find_servers(broadcast_port: int = PORT) -> list[str]:
     """Return the URL of each server that answers."""
-    nonce = secrets.token_hex(16)
     urls: dict[str, str] = {}
-    with DefaultSelector() as selector:
-        sockets = _open_sockets()
-        try:
-            for client in sockets:
-                selector.register(client, EVENT_READ)
-            end = time.monotonic() + SEARCH_SECONDS
-            next_request = 0.0
-            while sockets and (now := time.monotonic()) < end:
-                if now >= next_request:
-                    asked = [_ask(client, nonce, broadcast_port) for client in sockets]
-                    if not any(asked):
-                        break
-                    next_request = now + REPEAT_SECONDS
-                for key, _ in selector.select(min(next_request, end) - now):
-                    content, host = _receive(key.fileobj)
-                    fields = _fields(content)
-                    if fields.get("wikizim") != "here" or fields.get("nonce") != nonce:
-                        continue
-                    http_port = fields.get("port")
-                    if not isinstance(http_port, int) or not 0 < http_port <= 65535:
-                        continue
-                    # One server can answer at several addresses. The loopback address
-                    # is the one that never changes.
-                    server_id = str(fields.get("id"))
-                    if server_id not in urls or host.startswith("127."):
-                        urls[server_id] = f"http://{host}:{http_port}"
-        finally:
-            for client in sockets:
-                client.close()
+    sockets = _open_sockets()
+    try:
+        end = time.monotonic() + SEARCH_SECONDS
+        next_request = 0.0
+        while (now := time.monotonic()) < end:
+            if now >= next_request:
+                for client in sockets:
+                    _ask(client, broadcast_port)
+                next_request = now + REPEAT_SECONDS
+            for client in select.select(sockets, [], [], min(next_request, end) - now)[0]:
+                try:
+                    content, (host, _) = client.recvfrom(MAX_DATAGRAM_BYTES)
+                    answer = json.loads(content)
+                    server_id, url = str(answer["id"]), f"http://{host}:{answer['port']:d}"
+                except (OSError, ValueError, KeyError, TypeError):
+                    # Windows reports here that nothing listens at the port.
+                    continue
+                # One server can answer at several addresses. The loopback address
+                # is the one that never changes.
+                if server_id not in urls or host.startswith("127."):
+                    urls[server_id] = url
+    finally:
+        for client in sockets:
+            client.close()
     return sorted(urls.values())
 
 
-def answer_searches(host: str, http_port: int, server_id: str, broadcast_port: int = PORT) -> None:
+def answer_searches(host: str, http_port: int, broadcast_port: int = PORT) -> None:
     """Answer broadcasts in the background, for as long as the process runs."""
     server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -78,42 +69,23 @@ def answer_searches(host: str, http_port: int, server_id: str, broadcast_port: i
         server.close()
         print(f"wiki: warning: cannot answer broadcasts of clients: {error}", file=sys.stderr)
         return
-    Thread(target=_answer_all, args=(server, http_port, server_id), daemon=True).start()
+    answer = json.dumps({"id": secrets.token_hex(8), "port": http_port}).encode()
+    Thread(target=_answer_all, args=(server, answer), daemon=True).start()
 
 
-def _answer_all(server: socket.socket, http_port: int, server_id: str) -> None:
+def _answer_all(server: socket.socket, answer: bytes) -> None:
     while True:
-        try:
+        # Anything can arrive here, and none of it may end the thread.
+        with suppress(Exception):
             content, sender = server.recvfrom(MAX_DATAGRAM_BYTES)
-        except ConnectionResetError:
-            # Windows reports here that an earlier answer did not arrive.
-            continue
-        except OSError:
-            return
-        request = _fields(content)
-        if len(content) < REQUEST_BYTES or request.get("wikizim") != "discover":
-            continue
-        nonce = str(request.get("nonce"))[:32]
-        fields = {"wikizim": "here", "nonce": nonce, "id": server_id, "port": http_port}
-        answer = json.dumps(fields).encode()
-        for address in {sender, _reply_address(request) or sender}:
-            try:
-                server.sendto(answer, address)
-            except OSError:
+            request = json.loads(content)
+            if request["wikizim"] != "discover":
                 continue
-
-
-def _reply_address(request: dict[str, Any]) -> tuple[str, int] | None:
-    """Return the address that a client gives as its own, if it can be a client's."""
-    try:
-        host, port = request["reply_to"]
-        address = IPv4Address(host)
-    except (KeyError, TypeError, ValueError):
-        return None
-    is_local = address.is_private and not address.is_loopback and not address.is_unspecified
-    if not is_local or not isinstance(port, int) or not 1024 <= port <= 65535:
-        return None
-    return str(address), port
+            server.sendto(answer, sender)
+            host, port = request["reply_to"]
+            # Send nothing to the internet for somebody else.
+            if IPv4Address(host).is_private:
+                server.sendto(answer, (host, port))
 
 
 def _open_sockets() -> list[socket.socket]:
@@ -139,11 +111,11 @@ def _own_addresses() -> set[str]:
     except OSError:
         pass
     # On Linux, the name of the machine often leads only to a loopback address.
-    addresses.add(network_address() or "127.0.0.1")
+    addresses.add(_network_address() or "127.0.0.1")
     return {address for address in addresses if address == "127.0.0.1" or address[:4] != "127."}
 
 
-def network_address() -> str | None:
+def _network_address() -> str | None:
     """Return the address of this machine on the network that leads to others."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         try:
@@ -155,30 +127,9 @@ def network_address() -> str | None:
     return address
 
 
-def _ask(client: socket.socket, nonce: str, port: int) -> bool:
-    """Send a request. Return whether it went out."""
+def _ask(client: socket.socket, port: int) -> None:
     own_address = client.getsockname()
-    fields = {"wikizim": "discover", "nonce": nonce, "reply_to": own_address}
-    request = json.dumps(fields).encode().ljust(REQUEST_BYTES)
+    request = json.dumps({"wikizim": "discover", "reply_to": own_address}).encode()
     target = "127.0.0.1" if own_address[0] == "127.0.0.1" else "255.255.255.255"
-    try:
+    with suppress(OSError):
         client.sendto(request, (target, port))
-    except OSError:
-        return False
-    return True
-
-
-def _receive(client: Any) -> tuple[bytes, str]:
-    try:
-        content, (host, _) = client.recvfrom(MAX_DATAGRAM_BYTES)
-    except OSError:
-        return b"", ""
-    return content, host
-
-
-def _fields(content: bytes) -> dict[str, Any]:
-    try:
-        fields = json.loads(content)
-    except ValueError:
-        return {}
-    return fields if isinstance(fields, dict) else {}

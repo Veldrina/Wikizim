@@ -16,12 +16,6 @@ services:
       # `wiki discover` always asks here. Only one server on a machine can have
       # this port, so remove this line from a second one.
       - "${WIKI_ADDRESS:+${WIKI_ADDRESS}:}9454:9454/udp"
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:${WIKI_PORT:-9454}/health', timeout=4)
     volumes:
       - type: bind
         source: ${WIKI_ARCHIVE_DIR:?Set it to the folder that has the .zim file}

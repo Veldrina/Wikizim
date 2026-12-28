@@ -1,12 +1,10 @@
-"""Tests for the scripts that change files, links, or the Git history."""
+"""Tests for the scripts that change files, links, or the Git history, or publish."""
 
 import os
-import runpy
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from zipfile import ZipFile
 
 import pytest
 
@@ -211,41 +209,7 @@ def test_publish_image_refuses_a_tag_that_is_not_the_version(
     project: Path, monkeypatch: pytest.MonkeyPatch, tag: str
 ) -> None:
     (project / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "1.2.3"\n')
-    monkeypatch.setenv("GITHUB_REPOSITORY", "Someone/Example")
     monkeypatch.setenv("GITHUB_REF_NAME", tag)
     finished = run_script(project, "publish_image.py")
     assert finished.returncode == 1
     assert "1.2.3" in finished.stderr
-
-
-def test_publish_release_attaches_the_files(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    prepare_skill(project)
-    (project / "dist").mkdir()
-    script = shutil.copy(SCRIPTS / "publish_release.py", project / "scripts")
-    monkeypatch.setenv("GITHUB_REPOSITORY", "Someone/Example")
-    commands: list[list[str]] = []
-
-    def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
-        commands.append(command)
-        return subprocess.CompletedProcess(command, 0, stdout="1.2.3\n")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    assert runpy.run_path(str(script))["main"]() == 0
-
-    [_, command] = commands
-    assert command[:5] == ["gh", "release", "create", "v1.2.3", "--repo=Someone/Example"]
-    assert "--verify-tag" in command
-    wheel, compose, skill = map(Path, command[-3:])
-    assert wheel.name == "wikizim-1.2.3-py3-none-any.whl"
-    assert compose == project.resolve() / "compose.yaml"
-    with ZipFile(skill) as pack:
-        assert pack.read("wikipedia/SKILL.md") == b"skill"
-
-
-def test_publish_release_does_not_guess_the_repository(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
-    finished = run_script(project, "publish_release.py")
-    assert finished.returncode == 1
-    assert "GITHUB_REPOSITORY" in finished.stderr

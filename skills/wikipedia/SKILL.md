@@ -49,11 +49,9 @@ for citations and `--json` for structured output.
   larger article. Read that section.
 - Exit code 2 with "No archive" means that no archive is configured. Tell the
   user; do not download one.
-- "Cannot reach the server" as a warning means that the result is from a local
-  archive, which can be an older snapshot. The result is good, but start a paged
-  read again. As an error, it means that there is no local archive either. Tell
-  the user, who can run `wiki discover` if the server has a new address. Do not
-  run it yourself: it decides which machine to trust.
+- "Cannot reach the server": if there is a result, it is from a local archive. Use
+  it, but start a paged read again. If there is none, tell the user. Do not run
+  `wiki discover` yourself, because it decides which machine to trust.
 
 ## Using what you read
 

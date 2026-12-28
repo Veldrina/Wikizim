@@ -6,6 +6,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -49,7 +50,6 @@ def unreachable_url() -> str:
         ["search", "--encoded", "--limit=1", "granite%21"],
         ["read", "Languages"],
         ["read", "Granite", "--max-chars", "12"],
-        ["read", "--max-chars=12", "/dev/null"],
         ["find", "Granite", "(", "--regex"],
         ["read", "Granite ban"],
         ["read", "Granite ban", "--json"],
@@ -169,3 +169,22 @@ def test_server_must_be_a_url(
     monkeypatch.setenv(SERVER_VARIABLE, server)
     assert main(["info"]) == 2
     assert repr(server) in capsys.readouterr().err
+
+
+def test_service_that_does_not_speak_http_is_an_error(
+    archive_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv(ARCHIVE_VARIABLE, str(archive_path))
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+
+        def greet() -> None:
+            with listener.accept()[0] as client, suppress(ConnectionError):
+                client.sendall(b"SSH-2.0-Example\r\n")
+                # Until the client closes the connection.
+                while client.recv(1024):
+                    pass
+
+        threading.Thread(target=greet).start()
+        monkeypatch.setenv(SERVER_VARIABLE, f"http://127.0.0.1:{listener.getsockname()[1]}")
+        assert main(["info"]) == 1
+    assert "wikizim server" in capsys.readouterr().err

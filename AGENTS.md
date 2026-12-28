@@ -13,7 +13,7 @@ package with a `src/` layout, and supports Python 3.11 and newer.
 | `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
 | `src/wikizim/wiki.py` | `ZimWiki`: the library interface. |
 | `src/wikizim/render.py`, `cli.py` | The `wiki` command. |
-| `src/wikizim/remote.py` | Sends a command to the server at `WIKI_SERVER`. Uses only the standard library. |
+| `src/wikizim/remote.py` | Sends a command to a server. Uses only the standard library. |
 | `src/wikizim/discovery.py` | Finds a server by UDP broadcast. Uses only the standard library. |
 | `src/wikizim/server.py`, `worker.py` | `wiki serve`: HTTP and MCP. Needs the `server` extra. |
 | `Dockerfile`, `compose.yaml` | The container, which runs `wiki serve`. |
@@ -36,18 +36,11 @@ Facts about the server that the code depends on:
 - Each request runs `python -m wikizim.worker` in its own process. This stops a
   regular expression that never ends, contains a crash in libzim, and picks up a
   new archive without a restart. Do not open the archive in the server instead.
-- The server sends the client text that is ready to print, so anything that
-  depends on the client's platform must come from the request. An example is a
-  continuation command, which Windows needs quoted in another way.
-- Docker's proxy passes a broadcast to a container but drops the answer. The
-  request therefore has the client's address in it, and the server answers there
-  too.
-- Broadcasts always use UDP port 9454, because a client has to know where to ask.
-  The HTTP port can change, as the answer contains it. A container cannot see how
-  Docker publishes its port, so `compose.yaml` uses the same number on both sides.
-- There is no mDNS on purpose. It uses multicast, which Docker's own network does
-  not pass on, so it would need the network of the host. That works only on Linux
-  and isolates the container less. The broadcast works everywhere.
+- The server sends text that is ready to print, but does not know the client's
+  shell. Its continuation commands must therefore be safe in all of them.
+- Do not replace the UDP broadcast with mDNS, which does not reach a container on
+  Docker's own network. Broadcasts always use port 9454, and only the HTTP port can
+  change. `discovery.py` explains both.
 - `wiki` searches for a server only if there is no archive and no saved server.
   Never replace a saved server without `wiki discover`: anybody on a foreign
   network could answer, and an agent reads the text.
@@ -118,18 +111,16 @@ unless it is also installed globally.
   checkout sets `persist-credentials: false`, and each workflow starts from
   `permissions: {}`. zizmor enforces this in `just lint`.
 - Dependabot does not update these pins, so bump them by hand:
-  - The uv `version` in the CI test, build, and macOS jobs.
   - `build-constraint-dependencies` in `pyproject.toml`.
   - The uv `version` in the CI lint job. It matches the uv in Dependabot's
     updater, so the lint job proves that Dependabot can update `uv.lock`.
     Raise it, and `required-version` in `pyproject.toml`, only after a
     Dependabot job log shows a newer uv.
-- The `Dockerfile` pins its base images by digest, and Dependabot updates them.
-  It does not change the Python version there. Keep that the same as
-  `.python-version`.
-- `mcp`, `pydantic`, and `starlette` are in the `server` extra, and again in the
-  `dev` group for the tests. Keep their versions equal. The `wiki` command must
-  work without them.
+  - The uv `version` in every other job of `ci.yml` and `release.yml`.
+- The `Dockerfile` pins its images by digest. Dependabot updates them, but only
+  those in a `FROM` line. It does not change the Python version there. Keep that
+  the same as `.python-version`.
+- The `wiki` command must work without the `server` extra, except `wiki serve`.
 - Each test-matrix leg sets `UV_PYTHON`. Without it, uv follows
   `.python-version` and every leg tests the same interpreter.
 - CI tests macOS in one job, on the Python in `.python-version`, because GitHub's

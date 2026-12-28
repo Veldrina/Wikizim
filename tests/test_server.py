@@ -13,8 +13,8 @@ from mcp import Client
 from mcp.types import CallToolResult, TextContent
 from starlette.testclient import TestClient
 
-from wikizim import __version__, server, worker
-from wikizim.cli import ARCHIVE_VARIABLE, main
+from wikizim import __version__, server
+from wikizim.cli import main
 from wikizim.remote import RUN_PATH
 from wikizim.server import TRANSPORT_SECURITY, Workers, build_server
 
@@ -85,7 +85,7 @@ def test_tool_answers_like_its_command(
 
 def test_truncated_result_tells_how_to_call_again(workers: Workers) -> None:
     _, text = call(workers, "read", article="Granite", max_chars=30)
-    match = re.search(r"Continue: call read again with offset=(\d+)", text)
+    match = re.search(r"Continue: wiki read .*--offset (\d+)", text)
     assert match
     _, rest = call(workers, "read", article="Granite", offset=int(match.group(1)))
     assert "Slow cooling" in rest
@@ -127,10 +127,17 @@ def test_client_cannot_choose_a_file_or_start_a_server(
     assert "server" in reply.stderr
 
 
-@pytest.mark.parametrize("windows", [True, False])
-def test_continuation_suits_the_shell_of_the_client(workers: Workers, windows: bool) -> None:
-    reply = workers.run(["read", "--max-chars=12", "/dev/null"], windows=windows)
-    assert ('--encoded "%2Fdev/null"' in reply.stdout) == windows
+def test_continuation_is_safe_in_every_shell(workers: Workers) -> None:
+    reply = workers.run(["read", "--max-chars=12", "/dev/null"])
+    assert '--encoded "%2Fdev/null"' in reply.stdout
+
+
+def test_worker_imports_nothing_from_the_current_directory(
+    workers: Workers, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "json.py").write_text("raise SystemExit(1)")
+    monkeypatch.chdir(tmp_path)
+    assert workers.run(["info"]).exit_code == 0
 
 
 def test_command_that_takes_too_long_is_stopped(
@@ -156,20 +163,6 @@ def test_crash_becomes_an_error(workers: Workers, monkeypatch: pytest.MonkeyPatc
     reply = workers.run(["info"])
     assert reply.exit_code == 1
     assert "crashed" in reply.stderr
-
-
-def test_worker_answers_in_its_own_process(
-    archive_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setenv(ARCHIVE_VARIABLE, str(archive_path))
-    request = {"arguments": ["read", "Granite", "--max-chars=12"], "windows": False}
-    assert worker.answer(json.dumps(request | {"for_mcp": True})) == 0
-    assert "call read again with offset=" in capsys.readouterr().out
-    assert worker.answer(json.dumps(request | {"for_mcp": False})) == 0
-    assert "Continue: wiki read" in capsys.readouterr().out
-    for arguments in (["serve"], ["info", "--zim=x"]):
-        refused = {"arguments": arguments, "windows": False, "for_mcp": False}
-        assert worker.answer(json.dumps(refused)) == 2
 
 
 def test_health_gives_the_version(http: TestClient) -> None:
@@ -199,31 +192,16 @@ def test_mcp_accepts_any_host_name(http: TestClient) -> None:
     assert response.json()["result"]["serverInfo"]["name"] == "wikipedia"
 
 
-@pytest.mark.parametrize(
-    ("content", "content_type", "status"),
-    [
-        (b'{"arguments": ["info"]}', "text/plain", 415),
-        pytest.param(b"x" * (server.MAX_REQUEST_BYTES + 1), "application/json", 413, id="too long"),
-        (b"{", "application/json", 400),
-        (b"\xff", "application/json", 400),
-        (b"[]", "application/json", 400),
-        (b'{"arguments": "info"}', "application/json", 400),
-        (b'{"arguments": [1]}', "application/json", 400),
-        (b'{"arguments": [], "windows": "yes"}', "application/json", 400),
-    ],
-)
-def test_malformed_request_is_refused(
-    http: TestClient, content: bytes, content_type: str, status: int
-) -> None:
-    response = http.post(RUN_PATH, content=content, headers={"Content-Type": content_type})
-    assert response.status_code == status
+@pytest.mark.parametrize("content", [b"{", b"\xff", b"[]", b'{"arguments": [1]}'])
+def test_malformed_request_is_refused(http: TestClient, content: bytes) -> None:
+    assert http.post(RUN_PATH, content=content).status_code == 400
 
 
 def test_serve_checks_the_archive_before_it_starts(
     archive_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     started: list[tuple[str, int, str | None]] = []
-    monkeypatch.setattr(server, "serve", lambda *arguments, **_: started.append(arguments))
+    monkeypatch.setattr(server, "serve", lambda *arguments: started.append(arguments))
     assert main(["serve", "--zim", "/no/such.zim"]) == 1
     assert not started
     assert main(["serve", "--port", "9000", "--zim", str(archive_path)]) == 0

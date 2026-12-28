@@ -29,19 +29,21 @@ class UnreachableError(Exception):
     """No server answered, so a local archive can answer instead."""
 
 
-def run(server: str, arguments: Sequence[str], *, windows: bool) -> Reply:
-    """Run a command on the server. Its output is for a shell on this machine."""
+def run(server: str, arguments: Sequence[str]) -> Reply:
+    """Run a command on the server."""
     connection, path = _connection(server)
-    body = json.dumps({"arguments": list(arguments), "windows": windows})
+    body = json.dumps({"arguments": list(arguments)})
     try:
         connection.connect()
         connection.sock.settimeout(ANSWER_SECONDS)
         connection.request("POST", path, body, {"Content-Type": "application/json"})
         response = connection.getresponse()
         content = response.read()
-    except (OSError, HTTPException) as error:
+    except OSError as error:
         reason = str(error) or type(error).__name__
         raise UnreachableError(f"Cannot reach the server {server} ({reason}).") from error
+    except HTTPException as error:
+        raise WikiError(f"{server} did not answer like a wikizim server.") from error
     finally:
         connection.close()
 

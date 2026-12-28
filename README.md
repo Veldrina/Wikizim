@@ -1,7 +1,8 @@
 # wikizim
 
 Search and read an offline [Kiwix](https://library.kiwix.org/) ZIM copy of
-Wikipedia from the command line or Python.
+Wikipedia from the command line or Python, on the same machine or from
+[a server on your network](#run-on-a-server) that also answers MCP clients.
 
 `wiki` reads a ZIM archive directly through its built-in title and full-text
 indexes, with no import step or separate database. It outputs compact Markdown
@@ -21,7 +22,7 @@ Python 3.11 and newer on Linux and macOS (x86-64 and ARM) and on Windows
 1. Install the `wiki` command:
 
    ```sh
-   uv tool install git+https://github.com/agude/Wikizim
+   uv tool install git+https://github.com/Veldrina/Wikizim
    ```
 
    If your shell cannot find `wiki` afterwards, run `uv tool update-shell` and
@@ -93,7 +94,8 @@ container can only read.
    WIKI_ARCHIVE_DIR=/srv/wikipedia
    ```
 
-3. Run `docker compose up -d`. If it stops, `docker compose logs` tells why.
+3. Run `docker compose up -d`. If the server does not answer, `docker compose logs`
+   tells why.
 4. If the server has a firewall, allow port 9454 from your network, for both TCP
    and UDP.
 
@@ -103,12 +105,12 @@ or with [MCP](#use-it-from-an-mcp-client).
 | Setting in `.env` | Meaning |
 | --- | --- |
 | `WIKI_ARCHIVE_DIR` | The folder with the archive. The container follows the same [rules](#archive-selection) to choose a file, so use a `wikipedia_en_all_*.zim` file. It needs read permission for all users. |
-| `WIKI_PORT` | The port for HTTP. The default is `9454`. `wiki discover` finds the server at any port. |
+| `WIKI_PORT` | The port for HTTP. The default is `9454`. |
 | `WIKI_ADDRESS` | The address to listen on. The default is every address. Use `127.0.0.1` to accept only the same machine. At any other single address, a Linux server does not receive the broadcast of `wiki discover`, so set `WIKI_SERVER` on the clients. |
 | `WIKI_VERSION` | The version of the image. The default is `latest`. |
 
-`wiki discover` always asks at UDP port 9454, whatever `WIKI_PORT` is. Only one
-server on a machine can answer there.
+Clients search for the server at UDP port 9454, whatever `WIKI_PORT` is, and only
+one server on a machine can answer there.
 
 ### Update the server
 
@@ -134,35 +136,25 @@ If your shell cannot find `wiki`, run `uv tool update-shell` and open a new
 terminal. Then install the [agent skill](#agent-skill), which teaches an agent to
 use the command. To update `wiki`, install the file of a newer release.
 
-`wiki discover` saves the address, and every later command uses it. You can omit
-it on a machine without an archive: the first command that needs one searches by
-itself, uses the server that answers, and says so on stderr.
+`wiki discover` saves the address, and every later command uses it. Without an
+archive or a saved address, the first command searches by itself. Do this only on
+a network that you trust, because a false server can put any text in front of your
+agent. For the same reason, `wiki` never replaces the saved address by itself. If it
+changes, run `wiki discover` again, or give the server a fixed one in your router.
 
-If the saved server stops answering, `wiki` does not switch to another one by
-itself, because on another network anybody could answer. Run `wiki discover`
-again if the server has a new address, or give it a fixed one in your router.
-Run it only on a network that you trust: a false server can put any text in
-front of your agent.
-
-The search is a UDP broadcast to port 9454. It does not leave the subnet, so it
-does not find a server from inside WSL or a container, and a firewall can block
-it. In those cases, set `WIKI_SERVER`, which also takes
-precedence over the saved address:
+The search is a UDP broadcast. It does not leave the subnet, so it does not find a
+server from inside WSL or a container, and a firewall can block it. In those cases, set `WIKI_SERVER`, which overrides the saved address:
 
 ```sh
 export WIKI_SERVER=http://my-server:9454                                      # sh
 [Environment]::SetEnvironmentVariable("WIKI_SERVER", "http://my-server:9454", "User")  # PowerShell
 ```
 
-The output, exit codes, and continuation commands are those of a local archive.
 Open a new terminal after the PowerShell command.
 
-If the server cannot be reached within a few seconds, `wiki` warns on stderr and
-reads a local archive, if there is one. An error from the server itself, such as
-an unknown article, does not cause this. The snapshots can differ, so start a
-paged read again rather than continue it from the other archive. `--zim PATH`
-always reads the local file, and `WIKI_SERVER=off` switches off the server and
-the search.
+If the server cannot be reached, `wiki` warns on stderr and reads a local archive,
+if there is one. `--zim PATH` always reads the local file, and `WIKI_SERVER=off`
+switches off the server and the search.
 
 ### Use it from an MCP client
 
@@ -175,27 +167,22 @@ claude mcp add --transport http --scope user wikipedia http://my-server:9454/mcp
 MCP clients cannot search for the server, so give them its address, which
 `wiki discover` prints.
 
-It has the tools `search`, `outline`, `find`, and `read`. Use it for agents that
-cannot run commands. For the others, prefer the `wiki` command with the
-[agent skill](#agent-skill), because an MCP client has no local archive to fall
-back on. To use MCP away from the server, run the container on your own machine.
+Use it for agents that cannot run commands. For the others, prefer the `wiki`
+command with the [agent skill](#agent-skill), because an MCP client has no local
+archive to fall back on.
 
-### Run it without a server
+### Run it on your own machine
 
-The same `compose.yaml` works on your own machine, with
-`http://127.0.0.1:9454` as the address. On Windows, `localhost` can add two
-seconds to each command. For a single command, run the image directly:
+The same `compose.yaml` works there, with `http://127.0.0.1:9454` as the address. On
+Windows, `localhost` can add two seconds to each command. The image can also run
+a single command:
 
 ```sh
 docker run --rm --network none -v /srv/wikipedia:/data/wikizim:ro ghcr.io/veldrina/wikizim search "electron mass"
 ```
 
-On Windows and macOS, Docker reads files on the host slowly, so install `wiki`
-itself if you can.
-
 To serve without a container, install the `server` extra and run `wiki serve`.
 It accepts only the same machine unless you add `--host 0.0.0.0`.
-`--no-discovery` hides it from `wiki discover`:
 
 ```sh
 uv tool install "wikizim[server] @ git+https://github.com/Veldrina/Wikizim"
@@ -227,7 +214,7 @@ Write the slash as `%2F` there, and add `--encoded`.
 | `wiki find ARTICLE QUERY` | Search paragraphs, infobox fields, and table headers within one article. | `--regex`, `--case-sensitive`, `--context N` (`1`), `--limit N` (`10`) |
 | `wiki read ARTICLE` | Read the full article or selected sections in character-bounded pages. The infobox is read only with `--section infobox`. | `--section ID_OR_HEADING` (repeatable), `--no-subsections`, `--offset N` (`0`), `--max-chars N` (`10000`), `--include-links`, `--include-refs` |
 | `wiki discover` | Find a [server](#run-on-a-server) on the local network, and save its address. | — |
-| `wiki serve` | [Answer other machines](#run-on-a-server) and MCP clients over HTTP. Needs the `server` extra. | `--host ADDRESS` (`127.0.0.1`), `--port N` (`9454`), `--no-discovery` |
+| `wiki serve` | [Answer other machines](#run-on-a-server) and MCP clients over HTTP. Needs the `server` extra. | `--host ADDRESS` (`127.0.0.1`), `--port N` (`9454`) |
 
 Run `wiki COMMAND --help` for full option details. Common flags accepted by
 every command are `--zim PATH`, `--json`, and `--encoded`, which decodes `%XX` in
@@ -267,14 +254,14 @@ every argument. `wiki --version` prints the installed version.
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Success, including a `search` or `find` with no matches. |
-| `1` | The archive cannot be found or read, including corruption encountered mid-read, or the server failed. |
+| `1` | The archive cannot be found or read, including corruption encountered mid-read, or the server failed or was not found. |
 | `2` | Invalid arguments, invalid regex, out-of-range offset/limit, or no archive configured. |
 | `3` | An article or section name matched nothing or matched several sections. Stderr lists candidates. |
 
 ## Agent skill
 
 [`skills/wikipedia/SKILL.md`](skills/wikipedia/SKILL.md) teaches coding agents
-how to query local Wikipedia snapshots with `wiki`: picking `read`, `outline`,
+how to query Wikipedia snapshots with `wiki`: picking `read`, `outline`,
 or `find` by article size, following redirects and disambiguation links,
 recovering from exit code 3, and citing the article title and snapshot date.
 

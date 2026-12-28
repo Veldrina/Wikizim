@@ -19,9 +19,6 @@ from wikizim.cli import SERVER_VARIABLE, main
 IMAGE = os.environ.get("TEST_WIKI_IMAGE")
 START_SECONDS = 30
 
-# The fixture in conftest.py replaces the function, so keep the real one.
-find_servers = discovery.find_servers
-
 pytestmark = pytest.mark.skipif(not IMAGE, reason="TEST_WIKI_IMAGE is not set")
 
 
@@ -93,7 +90,7 @@ def test_wiki_command_uses_the_container(
 def test_search_finds_the_container(container: str) -> None:
     port = int(docker("port", container, "9454/udp").rpartition(":")[2])
     # The container cannot know at which port Docker publishes it, so it gives its own.
-    assert find_servers(port) == ["http://127.0.0.1:9454"]
+    assert discovery.find_servers(port) == ["http://127.0.0.1:9454"]
 
 
 def test_mcp_client_uses_the_container(container_url: str) -> None:
