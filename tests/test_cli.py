@@ -290,6 +290,11 @@ def test_command_encodes_what_shells_would_change(shell: str, tmp_path: Path) ->
         assert (options.article, options.section) == (name, [f"100% {name}"])
 
 
+def test_command_for_windows_can_be_made_elsewhere() -> None:
+    assert render_command(["read", "/pol/"], windows=True) == 'wiki read --encoded "%2Fpol/"'
+    assert render_command(["read", "/pol/"], windows=False) == 'wiki read "/pol/"'
+
+
 def test_continuation_of_an_encoded_command_is_encoded_once(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

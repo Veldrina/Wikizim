@@ -47,16 +47,159 @@ checkout instead, as [Development](#development) describes.
 `wiki` opens the first archive it finds in this order:
 
 1. `--zim PATH` (accepted before or after `COMMAND`)
-2. `$WIKI_ZIM_PATH`
-3. The newest `wikipedia_en_all_*.zim` file in `$XDG_DATA_HOME/wikizim/` (or
+2. The archive of the server at `$WIKI_SERVER`, or else of the one that
+   `wiki discover` saved, if it [can be reached](#use-it-from-the-wiki-command)
+3. `$WIKI_ZIM_PATH`
+4. The newest `wikipedia_en_all_*.zim` file in `$XDG_DATA_HOME/wikizim/` (or
    `~/.local/share/wikizim/`), ordered by the `YYYY-MM` date in its filename,
    skipping `_mini_` archives (which contain only article leads) and broken
    symlinks
+5. The archive of a server that answers on the local network, if there is no
+   saved one
 
 Subject-specific and non-English Kiwix Wikipedia archives work when selected
 explicitly with `--zim` or `$WIKI_ZIM_PATH`. Two features depend on English:
 dropping question words from a search, and recognizing most disambiguation
 pages.
+
+## Run on a server
+
+One machine can hold the archive and answer for the others. `wiki serve` answers
+the `wiki` command and [MCP](https://modelcontextprotocol.io/) clients over
+HTTP. The container image has all the software, for x86-64 and ARM, and needs no
+network once it is installed. The archive stays outside it, in a folder that the
+container can only read.
+
+> [!WARNING]
+> There is no login. Anybody who can reach the port can read the archive and
+> use the server's processor. Keep the port on a network that you trust, and do
+> not forward it from the internet.
+
+### Start the container
+
+1. Download an archive, as [Install](#install) describes, and put the `.zim` file in
+   a folder on the server. All users must be able to read it:
+
+   ```sh
+   chmod a+rx /srv/wikipedia && chmod a+r /srv/wikipedia/*.zim
+   ```
+
+2. Download `compose.yaml` from the
+   [latest release](https://github.com/Veldrina/Wikizim/releases/latest) to a
+   folder of its own on the server. Next to it, write a file named `.env` with the
+   path of the archive's folder:
+
+   ```sh
+   WIKI_ARCHIVE_DIR=/srv/wikipedia
+   ```
+
+3. Run `docker compose up -d`. If it stops, `docker compose logs` tells why.
+4. If the server has a firewall, allow port 9454 from your network, for both TCP
+   and UDP.
+
+Then set up each client, with [the `wiki` command](#use-it-from-the-wiki-command)
+or with [MCP](#use-it-from-an-mcp-client).
+
+| Setting in `.env` | Meaning |
+| --- | --- |
+| `WIKI_ARCHIVE_DIR` | The folder with the archive. The container follows the same [rules](#archive-selection) to choose a file, so use a `wikipedia_en_all_*.zim` file. It needs read permission for all users. |
+| `WIKI_PORT` | The port for HTTP. The default is `9454`. `wiki discover` finds the server at any port. |
+| `WIKI_ADDRESS` | The address to listen on. The default is every address. Use `127.0.0.1` to accept only the same machine. At any other single address, a Linux server does not receive the broadcast of `wiki discover`, so set `WIKI_SERVER` on the clients. |
+| `WIKI_VERSION` | The version of the image. The default is `latest`. |
+
+`wiki discover` always asks at UDP port 9454, whatever `WIKI_PORT` is. Only one
+server on a machine can answer there.
+
+### Update the server
+
+To update the archive, copy the new file to the folder under a name that ends in
+`.part`, then rename it. The next command uses it, with no restart. Copied under
+its final name, it would be used before it is complete.
+
+To update the software, run `docker compose pull`, then `docker compose up -d`.
+
+### Use it from the `wiki` command
+
+On each client, install [uv](https://docs.astral.sh/uv/). Download the `.whl` file
+from the [latest release](https://github.com/Veldrina/Wikizim/releases/latest),
+install it, and let `wiki` find the server:
+
+```sh
+uv tool install ./wikizim-X.Y.Z-py3-none-any.whl
+wiki discover
+wiki info
+```
+
+If your shell cannot find `wiki`, run `uv tool update-shell` and open a new
+terminal. Then install the [agent skill](#agent-skill), which teaches an agent to
+use the command. To update `wiki`, install the file of a newer release.
+
+`wiki discover` saves the address, and every later command uses it. You can omit
+it on a machine without an archive: the first command that needs one searches by
+itself, uses the server that answers, and says so on stderr.
+
+If the saved server stops answering, `wiki` does not switch to another one by
+itself, because on another network anybody could answer. Run `wiki discover`
+again if the server has a new address, or give it a fixed one in your router.
+Run it only on a network that you trust: a false server can put any text in
+front of your agent.
+
+The search is a UDP broadcast to port 9454. It does not leave the subnet, so it
+does not find a server from inside WSL or a container, and a firewall can block
+it. In those cases, set `WIKI_SERVER`, which also takes
+precedence over the saved address:
+
+```sh
+export WIKI_SERVER=http://my-server:9454                                      # sh
+[Environment]::SetEnvironmentVariable("WIKI_SERVER", "http://my-server:9454", "User")  # PowerShell
+```
+
+The output, exit codes, and continuation commands are those of a local archive.
+Open a new terminal after the PowerShell command.
+
+If the server cannot be reached within a few seconds, `wiki` warns on stderr and
+reads a local archive, if there is one. An error from the server itself, such as
+an unknown article, does not cause this. The snapshots can differ, so start a
+paged read again rather than continue it from the other archive. `--zim PATH`
+always reads the local file, and `WIKI_SERVER=off` switches off the server and
+the search.
+
+### Use it from an MCP client
+
+The endpoint is `/mcp`. For example, for Claude Code:
+
+```sh
+claude mcp add --transport http --scope user wikipedia http://my-server:9454/mcp
+```
+
+MCP clients cannot search for the server, so give them its address, which
+`wiki discover` prints.
+
+It has the tools `search`, `outline`, `find`, and `read`. Use it for agents that
+cannot run commands. For the others, prefer the `wiki` command with the
+[agent skill](#agent-skill), because an MCP client has no local archive to fall
+back on. To use MCP away from the server, run the container on your own machine.
+
+### Run it without a server
+
+The same `compose.yaml` works on your own machine, with
+`http://127.0.0.1:9454` as the address. On Windows, `localhost` can add two
+seconds to each command. For a single command, run the image directly:
+
+```sh
+docker run --rm --network none -v /srv/wikipedia:/data/wikizim:ro ghcr.io/veldrina/wikizim search "electron mass"
+```
+
+On Windows and macOS, Docker reads files on the host slowly, so install `wiki`
+itself if you can.
+
+To serve without a container, install the `server` extra and run `wiki serve`.
+It accepts only the same machine unless you add `--host 0.0.0.0`.
+`--no-discovery` hides it from `wiki discover`:
+
+```sh
+uv tool install "wikizim[server] @ git+https://github.com/Veldrina/Wikizim"
+```
 
 ## Command-line usage
 
@@ -83,6 +226,8 @@ Write the slash as `%2F` there, and add `--encoded`.
 | `wiki outline ARTICLE` | Show article metadata, hatnotes, lead, infobox field count, and numbered section sizes. | `--no-lead` |
 | `wiki find ARTICLE QUERY` | Search paragraphs, infobox fields, and table headers within one article. | `--regex`, `--case-sensitive`, `--context N` (`1`), `--limit N` (`10`) |
 | `wiki read ARTICLE` | Read the full article or selected sections in character-bounded pages. The infobox is read only with `--section infobox`. | `--section ID_OR_HEADING` (repeatable), `--no-subsections`, `--offset N` (`0`), `--max-chars N` (`10000`), `--include-links`, `--include-refs` |
+| `wiki discover` | Find a [server](#run-on-a-server) on the local network, and save its address. | — |
+| `wiki serve` | [Answer other machines](#run-on-a-server) and MCP clients over HTTP. Needs the `server` extra. | `--host ADDRESS` (`127.0.0.1`), `--port N` (`9454`), `--no-discovery` |
 
 Run `wiki COMMAND --help` for full option details. Common flags accepted by
 every command are `--zim PATH`, `--json`, and `--encoded`, which decodes `%XX` in
@@ -122,7 +267,7 @@ every argument. `wiki --version` prints the installed version.
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Success, including a `search` or `find` with no matches. |
-| `1` | The archive cannot be found or read, including corruption encountered mid-read. |
+| `1` | The archive cannot be found or read, including corruption encountered mid-read, or the server failed. |
 | `2` | Invalid arguments, invalid regex, out-of-range offset/limit, or no archive configured. |
 | `3` | An article or section name matched nothing or matched several sections. Stderr lists candidates. |
 
@@ -133,9 +278,33 @@ how to query local Wikipedia snapshots with `wiki`: picking `read`, `outline`,
 or `find` by article size, following redirects and disambiguation links,
 recovering from exit code 3, and citing the article title and snapshot date.
 
-`uv tool install` does not install the skill. From a checkout,
-`uv run just install-tool` links it for Claude Code and Codex, as
+`uv tool install` does not install the skill. Download `wikipedia-skill.zip` from
+the [latest release](https://github.com/Veldrina/Wikizim/releases/latest), and
+unpack it in the skills folder of your agent. For Claude Code:
+
+```sh
+unzip -o wikipedia-skill.zip -d ~/.claude/skills                       # sh
+Expand-Archive -Force wikipedia-skill.zip "$HOME\.claude\skills"       # PowerShell
+```
+
+For Codex, use `.agents` in the place of `.claude`. From a checkout,
+`uv run just install-tool` links the skill for both, as
 [Development](#development) describes.
+
+### Prefer it to the web
+
+An agent chooses by itself between the skill and its web tools. To make it prefer
+the skill, also when you do not mention Wikipedia, add this to the instructions
+that it reads in every session. For Claude Code, that is `~/.claude/CLAUDE.md`,
+and for Codex, `~/.codex/AGENTS.md`:
+
+```markdown
+For encyclopedic facts, or whenever you would consult Wikipedia, use the `wikipedia`
+skill and its `wiki` command first. Do not search the web for Wikipedia articles.
+Use the web only for recent events, or if the snapshot does not have the answer.
+```
+
+This is guidance, so an agent can still choose the web.
 
 ## Python API
 
@@ -167,6 +336,7 @@ uv sync                            # Install the locked development environment.
 uv run just hooks-install          # Install the pre-commit hook (runs `just lint`).
 uv run just check                  # Run lint, type-check, and tests.
 uv run just test-archive PATH.zim  # Run integration checks against a real Kiwix archive.
+uv run just image-check            # Build the container image and test it. Requires Docker.
 ```
 
 Run `uv run just` with no arguments to list every recipe.
@@ -207,6 +377,12 @@ When CI has passed, move `main` to that commit and publish the tag:
 ```sh
 git push origin HEAD:main vX.Y.Z
 ```
+
+The tag starts a workflow that publishes the container image to the GitHub
+registry as `X.Y.Z` and `latest`. It then creates a GitHub release with the wheel,
+`compose.yaml`, and the skill. A new package there is private: after the first
+release, make it public in the package's settings, or run `docker login ghcr.io`
+on the server.
 
 ## License
 

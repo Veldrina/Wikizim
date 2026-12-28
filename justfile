@@ -41,6 +41,16 @@ test *args:
 test-archive $TEST_WIKI_ZIM_PATH:
     uv run --locked pytest --no-cov tests/test_real_archive.py
 
+# Build the container image for this machine, and test it. Requires Docker.
+image-check $TEST_WIKI_IMAGE="wikizim:check":
+    docker build --tag {{ quote(TEST_WIKI_IMAGE) }} .
+    uv run --locked pytest --no-cov tests/test_image.py
+
+# CI runs this for a version tag. It needs a login to the registry.
+# Build the image for every platform, and push it to the GitHub registry.
+image-publish:
+    uv run --locked python scripts/publish_image.py
+
 # Run every check that CI runs on the source tree.
 check: lint type-check test
 
@@ -64,6 +74,11 @@ package-check: build
 # Bump the version, then commit and tag it. Does not push.
 release bump:
     uv run --locked python scripts/release.py {{ quote(bump) }}
+
+# CI runs this for a version tag, after image-publish. It needs a login to GitHub.
+# Create a GitHub release with the wheel, compose.yaml, and the skill.
+release-publish: build
+    uv run --locked python scripts/publish_release.py
 
 # `uv tool install` ignores uv.lock and .python-version, so pass both on.
 # Install the wiki command with the locked dependencies.

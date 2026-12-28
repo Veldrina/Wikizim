@@ -22,9 +22,9 @@ BARE_ARGUMENT = re.compile(r"--|(--)?[A-Za-z0-9_][A-Za-z0-9_/.:=+-]*")
 # What sh, PowerShell, or cmd changes inside double quotes, or takes for their
 # end. No escape works in all of them.
 UNSAFE = r"""["$`!%\u201c\u201d\u201e]|\\\\|\\$"""
-if sys.platform == "win32":
-    # Git Bash turns a name that starts with a slash into a file path.
-    UNSAFE += "|^/"
+# Git Bash turns a name that starts with a slash into a file path.
+UNSAFE_ON_WINDOWS = rf"{UNSAFE}|^/"
+IS_WINDOWS = sys.platform == "win32"
 
 
 def render_info(info: ArchiveInfo) -> str:
@@ -109,11 +109,12 @@ def render_read(result: ReadResult, next_command: str) -> str:
     return "\n\n".join(parts)
 
 
-def render_command(arguments: list[str]) -> str:
+def render_command(arguments: list[str], *, windows: bool = IS_WINDOWS) -> str:
     """Return a command that sh, PowerShell, and cmd read as the same arguments."""
-    if any(re.search(UNSAFE, argument) for argument in arguments):
+    unsafe = UNSAFE_ON_WINDOWS if windows else UNSAFE
+    if any(re.search(unsafe, argument) for argument in arguments):
         command, *rest = (
-            re.sub(UNSAFE, lambda match: quote(match[0], safe=""), argument)
+            re.sub(unsafe, lambda match: quote(match[0], safe=""), argument)
             for argument in arguments
         )
         arguments = [command, "--encoded", *rest]

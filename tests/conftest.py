@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 from libzim.writer import Creator, Hint, Item, StringProvider
 
+from wikizim import discovery
+from wikizim.cli import SERVER_VARIABLE
 from wikizim.wiki import SNIPPET_CHARS, ZimWiki
 
 SNAPSHOT_DATE = "2026-01-15"
@@ -224,6 +226,14 @@ def write_archive(path: Path, *, fulltext_index: bool, source: str = "en.wikiped
         creator.add_metadata("Source", source)
         creator.set_mainpath("Granite")
     return path
+
+
+@pytest.fixture(autouse=True)
+def no_real_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a server that the developer uses from answering the tests."""
+    monkeypatch.delenv(SERVER_VARIABLE, raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "no-data"))
+    monkeypatch.setattr(discovery, "find_servers", lambda: [])
 
 
 @pytest.fixture(scope="session")

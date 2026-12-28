@@ -1,12 +1,13 @@
 ---
 name: wikipedia
-description: Looks up facts in an offline copy of English Wikipedia with the `wiki` command. Use for encyclopedic questions about people, places, science, history, or concepts, when checking a fact against Wikipedia, or when the user mentions Wikipedia or a Wikipedia article. Not for events after the snapshot date, editing Wikipedia, or Wikidata items.
-compatibility: Requires the `wiki` command from the wikizim project and a Kiwix Wikipedia ZIM archive.
+description: Looks up facts in an offline copy of English Wikipedia with the `wiki` command. Use for encyclopedic questions about people, places, science, history, or concepts, when checking a fact against Wikipedia, or when the user mentions Wikipedia or a Wikipedia article. Use it instead of a web search (WebSearch) or a fetch of wikipedia.org (WebFetch) for anything that Wikipedia would cover, even if the user does not mention Wikipedia. Not for events after the snapshot date, editing Wikipedia, or Wikidata items.
+compatibility: Requires the `wiki` command from the wikizim project, and a Kiwix Wikipedia ZIM archive or a wikizim server.
 ---
 
 # Offline Wikipedia
 
-`wiki` searches and reads a local Wikipedia snapshot. It needs no network.
+`wiki` searches and reads a Wikipedia snapshot. The snapshot is on this machine,
+or on a server in the local network. It needs no internet.
 
 ## Workflow
 
@@ -48,6 +49,11 @@ for citations and `--json` for structured output.
   larger article. Read that section.
 - Exit code 2 with "No archive" means that no archive is configured. Tell the
   user; do not download one.
+- "Cannot reach the server" as a warning means that the result is from a local
+  archive, which can be an older snapshot. The result is good, but start a paged
+  read again. As an error, it means that there is no local archive either. Tell
+  the user, who can run `wiki discover` if the server has a new address. Do not
+  run it yourself: it decides which machine to trust.
 
 ## Using what you read
 
