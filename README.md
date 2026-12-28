@@ -36,9 +36,12 @@ Windows on ARM is not supported, because libzim has no build for it.
    `C:\Users\<name>`.
 4. Run `wiki info` to check that `wiki` finds the archive.
 
-To update to the latest commit, run `uv tool upgrade wikizim`. To remove the
-command, run `uv tool uninstall wikizim`. To work on wikizim itself, install it
-from a checkout instead, as [Development](#development) describes.
+Step 1 installs the latest commit. To update later, run
+`uv tool upgrade wikizim`. To stay on one
+[version](https://github.com/agude/Wikizim/tags), add its tag to the address, as
+in `git+https://github.com/agude/Wikizim@v0.2.0`. To remove the command, run
+`uv tool uninstall wikizim`. To work on wikizim itself, install it from a
+checkout instead, as [Development](#development) describes.
 
 ### Archive selection
 
@@ -192,9 +195,18 @@ creates it again.
 
 ## Releasing
 
+Release from a branch, so that CI tests the release commit before it reaches
+`main`:
+
 ```sh
 uv run just release patch  # Or minor or major. Runs `just check`, then commits and tags.
-git push origin HEAD vX.Y.Z
+git push origin HEAD
+```
+
+When CI has passed, move `main` to that commit and publish the tag:
+
+```sh
+git push origin HEAD:main vX.Y.Z
 ```
 
 ## License

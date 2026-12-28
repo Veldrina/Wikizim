@@ -33,7 +33,8 @@ def main() -> int:
     run("git", "add", "pyproject.toml", "uv.lock")
     run("git", "commit", "--quiet", "--message", f"Release {tag}")
     run("git", "tag", "--annotate", tag, "--message", f"Release {tag}")
-    print(f"release: committed and tagged {tag}. Push with: git push origin HEAD {tag}")
+    print(f"release: committed and tagged {tag}. Push this branch without the tag.")
+    print(f"release: When CI has passed, run: git push origin HEAD:main {tag}")
     return 0
 
 

@@ -75,6 +75,14 @@ unless it is also installed globally.
   background process; the recipe prints the command to run instead.
 - The version exists only in `pyproject.toml`. Change it with
   `just release`. Code reads it with `importlib.metadata.version()`.
+- Versions follow Semantic Versioning. They cover the `wiki` command, its
+  `--json` output and exit codes, and the library interface. Before 1.0.0, use
+  `minor` for a breaking change, a new feature, or an added or dropped platform
+  or Python version, and `patch` for a fix. A change that affects only
+  development needs no release.
+- Only commits that passed CI reach `main`. Push a branch, wait for every job,
+  and then merge. Make the release commit on the branch too, after the changes
+  it covers, and push its tag only when that commit is on `main`.
 - Workflows call `uv run --locked just` recipes and nothing else, apart from
   setup steps. To change what CI does, change a recipe.
 - Actions are pinned to a full commit SHA with a `# vX.Y.Z` comment, every
