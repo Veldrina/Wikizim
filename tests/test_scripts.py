@@ -1,4 +1,4 @@
-"""Tests for the scripts that move or link files."""
+"""Tests for the scripts that change files, links, or the Git history."""
 
 import os
 import shutil
@@ -27,12 +27,13 @@ def environment(home: Path) -> dict[str, str]:
     return kept | {"HOME": str(home), "USERPROFILE": str(home)}
 
 
-def run_script(project: Path, name: str) -> subprocess.CompletedProcess[str]:
+def run_script(project: Path, name: str, *arguments: str) -> subprocess.CompletedProcess[str]:
     copy = shutil.copy(SCRIPTS / name, project / "scripts")
     return subprocess.run(
-        [sys.executable, copy],
+        [sys.executable, copy, *arguments],
         cwd=project,
-        env=environment(project.parent) | {"PYTHONUTF8": "1"},
+        # uv looks for its own Pythons in the home directory, so name one.
+        env=environment(project.parent) | {"PYTHONUTF8": "1", "UV_PYTHON": sys.executable},
         capture_output=True,
         encoding="utf-8",
     )
@@ -102,3 +103,60 @@ def prepare_skill(project: Path) -> list[Path]:
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("skill")
     return [project.parent / agent / "skills" / "wikipedia" for agent in (".claude", ".agents")]
+
+
+def test_release_commits_and_tags_the_new_version(project: Path) -> None:
+    prepare_release(project, check="")
+
+    finished = run_script(project, "release.py", "minor")
+
+    assert finished.returncode == 0, finished.stderr
+    assert git(project, "log", "--format=%s") == "Release v0.2.0\nStart"
+    # An annotated tag is an object of its own.
+    assert git(project, "cat-file", "-t", "v0.2.0") == "tag"
+    assert git(project, "rev-parse", "v0.2.0^{commit}") == git(project, "rev-parse", "HEAD")
+    assert 'version = "0.2.0"' in git(project, "show", "HEAD:pyproject.toml")
+    assert 'version = "0.2.0"' in git(project, "show", "HEAD:uv.lock")
+    assert git(project, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("obstacle", ["untracked file", "existing tag", "failed check"])
+def test_release_changes_nothing_when_it_stops(project: Path, obstacle: str) -> None:
+    prepare_release(project, check="exit 1" if obstacle == "failed check" else "")
+    if obstacle == "untracked file":
+        (project / "notes.txt").write_text("mine")
+    elif obstacle == "existing tag":
+        git(project, "tag", "v0.2.0")
+    before = [git(project, *command) for command in (["status", "--porcelain"], ["show-ref"])]
+
+    assert run_script(project, "release.py", "minor").returncode == 1
+
+    after = [git(project, *command) for command in (["status", "--porcelain"], ["show-ref"])]
+    assert after == before
+
+
+def prepare_release(project: Path, check: str) -> None:
+    """Commit a project at version 0.1.0 whose `just check` runs the given command."""
+    (project / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\nversion = "0.1.0"\nrequires-python = ">=3.11"\n'
+    )
+    (project / "justfile").write_text(
+        f'set windows-shell := ["powershell.exe", "-NoProfile", "-Command"]\ncheck:\n    {check}\n'
+    )
+    shutil.copy(SCRIPTS / "release.py", project / "scripts")
+    git(project, "config", "user.name", "Test")
+    git(project, "config", "user.email", "test@example.com")
+    git(project, "add", ".")
+    git(project, "commit", "--quiet", "--message", "Start")
+
+
+def git(project: Path, *arguments: str) -> str:
+    finished = subprocess.run(
+        ["git", *arguments],
+        cwd=project,
+        check=True,
+        env=environment(project.parent),
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+    )
+    return finished.stdout.strip()
