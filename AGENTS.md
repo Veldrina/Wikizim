@@ -44,7 +44,7 @@ unless it is also installed globally.
 | `just check` | Runs lint, type-check, and test. Run it before every commit. |
 | `just build package-check` | Builds the package, installs the wheel in a clean environment, and smoke-tests it. |
 | `just install-command` | Installs the `wiki` command with the locked dependencies. |
-| `just install-tool` | Runs `install-command` and links the skill into the home directory. |
+| `just install-tool` | Links the skill into the home directory, then runs `install-command`. |
 | `just lock` | Updates `uv.lock` after a dependency change. |
 | `just clean` | Removes build output, tool caches, and, except on Windows, `.venv`. |
 | `just release <bump>` | Bumps the version, commits, and tags. Does not push. |
@@ -59,10 +59,13 @@ unless it is also installed globally.
   a week. Do not remove it to get a newer release; wait for the release to
   age.
 - Every dependency must have a wheel for every supported platform and Python
-  version, so that nobody needs a compiler. `no-build` and
-  `required-environments` in `pyproject.toml` enforce this. The only exception is `actionlint-py`, whose
-  build downloads a checksummed executable. On Windows it needs Python 3.13 or
-  newer, and so does `just lint`.
+  version, so that nobody needs a compiler. `no-build` in `pyproject.toml`
+  refuses to compile one, and `required-environments` makes `uv lock` refuse a
+  version without a wheel for the newest Python on every platform. CI covers
+  the older Pythons on Windows and x86-64 Linux. Nothing checks them on macOS
+  and ARM Linux, so look at the wheels there when you add a dependency.
+  The only exception is `actionlint-py`, whose build downloads a checksummed
+  executable. On Windows it needs Python 3.13 or newer, and so does `just lint`.
 - The project runs on Windows without bash. A recipe line must mean the same in
   bash and PowerShell. Put anything longer in a Python script in `scripts/`.
 - `just` is locked in `.venv` on purpose, so that uv is the only tool to

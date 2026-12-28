@@ -52,9 +52,12 @@ hooks-install:
 build:
     uv build --clear --out-dir dist
 
+# `uv run` and `uvx` fall back to a wiki on PATH if the wheel has none, so
+# install it as a tool in build/, and run that file.
 # Install the built wheel into a clean environment and smoke-test it.
-package-check: build
-    uv run --isolated --no-project --with dist/wikizim-{{ `uv version --short` }}-py3-none-any.whl wiki --version
+package-check $UV_TOOL_DIR="build/tools" $UV_TOOL_BIN_DIR="build/bin": build
+    uv tool install --force --reinstall dist/wikizim-{{ `uv version --short` }}-py3-none-any.whl
+    build/bin/wiki --version
 
 # Bump the version, then commit and tag it. Does not push.
 release bump:
@@ -66,8 +69,9 @@ install-command:
     uv export --quiet --locked --no-dev --no-emit-project --no-hashes --output-file build/constraints.txt
     uv tool install --force --editable --no-build --python {{ trim(read(".python-version")) }} --constraints build/constraints.txt .
 
+# The script stops if a link would replace something, so run it first.
 # Install the wiki command, and link its skill for Claude Code and Codex.
-install-tool: install-command
+install-tool: && install-command
     uv run --locked python scripts/install_tool.py
 
 # Remove build output, tool caches, and the virtual environment.
