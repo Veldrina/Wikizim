@@ -97,7 +97,7 @@ every argument. `wiki --version` prints the installed version.
 - **Pagination:** When `wiki search` or `wiki read` truncates output, it
   prints a continuation command with the next `--offset` and all other options
   preserved. It works in sh, PowerShell, and cmd. If it contains a character
-  that they treat differently, such as `$`, `!`, or `"`, that character is
+  that they treat differently, such as `$`, `%`, or `"`, that character is
   percent-encoded, and `--encoded` tells `wiki` to decode it.
 - **Encoding:** Output is always UTF-8. If PowerShell garbles it in a pipe or a
   variable, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first.

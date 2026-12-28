@@ -249,7 +249,7 @@ def test_printed_search_continuation_runs_in_a_shell(
 
 @pytest.mark.parametrize("shell", SHELLS)
 def test_command_keeps_its_arguments_in_every_shell(shell: str, tmp_path: Path) -> None:
-    arguments = ["Schrödinger's cat", "Granite_(band)", "AT&T", "100% x", "@rock", "a,b;c|d", "~"]
+    arguments = ["Schrödinger's cat", "Granite_(band)", "AT&T", "@rock", "a,b;c|d", "~"]
     arguments += [
         "it\u2019s",
         "#1",
@@ -278,6 +278,9 @@ def test_command_encodes_what_shells_would_change(shell: str, tmp_path: Path) ->
         '"Granite and Basalt"',
         'a "b" & echo HIT',
         "100%25",
+        "100% x",
+        # cmd replaces this with the value of the variable.
+        "%PATH%",
     ]
     if sys.platform == "win32":
         names.append("/pol/")
