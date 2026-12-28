@@ -61,9 +61,10 @@ unless it is also installed globally.
 - Every dependency must have a wheel for every supported platform and Python
   version, so that nobody needs a compiler. `no-build` in `pyproject.toml`
   refuses to compile one, and `required-environments` makes `uv lock` refuse a
-  version without a wheel for the newest Python on every platform. CI covers
-  the older Pythons on Windows and x86-64 Linux. Nothing checks them on macOS
-  and ARM Linux, so look at the wheels there when you add a dependency.
+  version without a wheel for the newest Python on every platform, and on
+  macOS. CI covers the older Pythons on Windows and x86-64 Linux. Nothing
+  checks them on ARM Linux, so look at the wheels there when you add a
+  dependency.
   The only exception is `actionlint-py`, whose build downloads a checksummed
   executable. On Windows it needs Python 3.13 or newer, and so does `just lint`.
 - The project runs on Windows without bash. A recipe line must mean the same in
@@ -88,6 +89,8 @@ unless it is also installed globally.
     Dependabot job log shows a newer uv.
 - Each test-matrix leg sets `UV_PYTHON`. Without it, uv follows
   `.python-version` and every leg tests the same interpreter.
+- Do not claim macOS support. CI does not test it, because GitHub's macOS
+  runners are not reliably available.
 - A Python version in the test matrix is a support claim. Keep the matrix,
   the classifiers, `requires-python`, `required-environments`, ruff's
   `target-version`, and mypy's `python_version` consistent.
