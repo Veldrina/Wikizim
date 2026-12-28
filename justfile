@@ -55,7 +55,9 @@ build:
 # `uv run` and `uvx` fall back to a wiki on PATH if the wheel has none, so
 # install it as a tool in build/, and run that file.
 # Install the built wheel into a clean environment and smoke-test it.
-package-check $UV_TOOL_DIR="build/tools" $UV_TOOL_BIN_DIR="build/bin": build
+[env("UV_TOOL_DIR", "build/tools")]
+[env("UV_TOOL_BIN_DIR", "build/bin")]
+package-check: build
     uv tool install --force --reinstall dist/wikizim-{{ `uv version --short` }}-py3-none-any.whl
     build/bin/wiki --version
 
