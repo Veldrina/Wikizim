@@ -46,10 +46,12 @@ image-check $TEST_WIKI_IMAGE="wikizim:check":
     docker build --load --tag {{ quote(TEST_WIKI_IMAGE) }} .
     uv run --locked pytest --no-cov tests/test_image.py
 
-# CI runs this for a version tag. It needs a login to the registry.
+# CI runs this for a version tag. It needs a login to the registry. Git stops it if
+# the tag is not the version.
 # Test the image, build it for every platform, and push it to the GitHub registry.
 image-publish: image-check
-    uv run --locked python scripts/publish_image.py
+    git describe --tags --exact-match --match v{{ `uv version --short` }}
+    docker buildx build --push "--platform=linux/amd64,linux/arm64" --tag ghcr.io/veldrina/wikizim:{{ `uv version --short` }} --tag ghcr.io/veldrina/wikizim:latest .
 
 # Run every check that CI runs on the source tree.
 check: lint type-check test

@@ -104,7 +104,7 @@ or with [MCP](#use-it-from-an-mcp-client).
 
 | Setting in `.env` | Meaning |
 | --- | --- |
-| `WIKI_ARCHIVE_DIR` | The folder with the archive. The container follows the same [rules](#archive-selection) to choose a file, so use a `wikipedia_en_all_*.zim` file. It needs read permission for all users. |
+| `WIKI_ARCHIVE_DIR` | The folder with the archive. The container follows the same [rules](#archive-selection) to choose a file, so use a `wikipedia_en_all_*.zim` file. |
 | `WIKI_PORT` | The port for HTTP. The default is `9454`. |
 | `WIKI_ADDRESS` | The address to listen on. The default is every address. Use `127.0.0.1` to accept only the same machine. At any other single address, a Linux server does not receive the broadcast of `wiki discover`, so set `WIKI_SERVER` on the clients. |
 | `WIKI_VERSION` | The version of the image. The default is `latest`. |
@@ -132,9 +132,8 @@ wiki discover
 wiki info
 ```
 
-If your shell cannot find `wiki`, run `uv tool update-shell` and open a new
-terminal. Then install the [agent skill](#agent-skill), which teaches an agent to
-use the command. To update `wiki`, install the file of a newer release.
+Then install the [agent skill](#agent-skill), which teaches an agent to use the
+command. To update `wiki`, install the file of a newer release.
 
 `wiki discover` saves the address, and every later command uses it. Without an
 archive or a saved address, the first command searches by itself. Do this only on
@@ -174,12 +173,7 @@ archive to fall back on.
 ### Run it on your own machine
 
 The same `compose.yaml` works there, with `http://127.0.0.1:9454` as the address. On
-Windows, `localhost` can add two seconds to each command. The image can also run
-a single command:
-
-```sh
-docker run --rm --network none -v /srv/wikipedia:/data/wikizim:ro ghcr.io/veldrina/wikizim search "electron mass"
-```
+Windows, `localhost` can add two seconds to each command.
 
 To serve without a container, install the `server` extra and run `wiki serve`.
 It accepts only the same machine unless you add `--host 0.0.0.0`.
@@ -216,9 +210,9 @@ Write the slash as `%2F` there, and add `--encoded`.
 | `wiki discover` | Find a [server](#run-on-a-server) on the local network, and save its address. | — |
 | `wiki serve` | [Answer other machines](#run-on-a-server) and MCP clients over HTTP. Needs the `server` extra. | `--host ADDRESS` (`127.0.0.1`), `--port N` (`9454`) |
 
-Run `wiki COMMAND --help` for full option details. Common flags accepted by
-every command are `--zim PATH`, `--json`, and `--encoded`, which decodes `%XX` in
-every argument. `wiki --version` prints the installed version.
+Run `wiki COMMAND --help` for full option details. Every command accepts `--json`,
+and `--encoded`, which decodes `%XX` in every argument. Every command that reads an
+archive also accepts `--zim PATH`. `wiki --version` prints the installed version.
 
 ### Behavior notes
 
@@ -270,8 +264,8 @@ the [latest release](https://github.com/Veldrina/Wikizim/releases/latest), and
 unpack it in the skills folder of your agent. For Claude Code:
 
 ```sh
-unzip -o wikipedia-skill.zip -d ~/.claude/skills                       # sh
-Expand-Archive -Force wikipedia-skill.zip "$HOME\.claude\skills"       # PowerShell
+mkdir -p ~/.claude/skills && unzip -o wikipedia-skill.zip -d ~/.claude/skills  # sh
+Expand-Archive -Force wikipedia-skill.zip "$HOME\.claude\skills"               # PowerShell
 ```
 
 For Codex, use `.agents` in the place of `.claude`. From a checkout,

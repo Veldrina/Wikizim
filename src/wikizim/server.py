@@ -93,16 +93,18 @@ def serve(host: str, port: int, zim_path: str | None = None) -> None:
             "streamable-http",
             host=host,
             port=port,
-            stateless_http=True,
-            json_response=True,
-            transport_security=TRANSPORT_SECURITY,
+            **HTTP_OPTIONS,
         )
 
 
-# The server cannot know its name on the network, so accept any Host. A web page
-# that reaches the server through a name of its own still sends an Origin, and
-# no Origin is allowed.
-TRANSPORT_SECURITY = TransportSecuritySettings(validate_host=False)
+HTTP_OPTIONS: dict[str, Any] = {
+    "stateless_http": True,
+    "json_response": True,
+    # The server cannot know its name on the network, so accept any Host. A web page
+    # that reaches the server through a name of its own still sends an Origin, and
+    # no Origin is allowed.
+    "transport_security": TransportSecuritySettings(validate_host=False),
+}
 
 
 def build_server(workers: Workers) -> MCPServer:
@@ -198,9 +200,6 @@ class _Command(BaseModel):
 
 
 def _add_routes(server: MCPServer, workers: Workers) -> None:
-    async def health(request: Request) -> Response:
-        return JSONResponse({"status": "ok", "version": __version__})
-
     async def run(request: Request) -> Response:
         # Only a web page sends an Origin.
         if "origin" in request.headers:
@@ -212,7 +211,6 @@ def _add_routes(server: MCPServer, workers: Workers) -> None:
         reply = await run_in_threadpool(workers.run, command.arguments)
         return JSONResponse(dataclasses.asdict(reply))
 
-    server.custom_route("/health", methods=["GET"])(health)
     server.custom_route(RUN_PATH, methods=["POST"])(run)
 
 

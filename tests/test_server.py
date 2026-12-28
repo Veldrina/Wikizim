@@ -13,10 +13,10 @@ from mcp import Client
 from mcp.types import CallToolResult, TextContent
 from starlette.testclient import TestClient
 
-from wikizim import __version__, server
+from wikizim import server
 from wikizim.cli import main
 from wikizim.remote import RUN_PATH
-from wikizim.server import TRANSPORT_SECURITY, Workers, build_server
+from wikizim.server import HTTP_OPTIONS, Workers, build_server
 
 
 @pytest.fixture
@@ -26,9 +26,7 @@ def workers(archive_path: Path) -> Workers:
 
 @pytest.fixture
 def http(workers: Workers) -> TestClient:
-    app = build_server(workers).streamable_http_app(
-        stateless_http=True, json_response=True, transport_security=TRANSPORT_SECURITY
-    )
+    app = build_server(workers).streamable_http_app(**HTTP_OPTIONS)
     return TestClient(app, base_url="http://any-name-on-the-lan:9454")
 
 
@@ -117,11 +115,8 @@ def test_tools_are_read_only_and_described(workers: Workers) -> None:
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("arguments", [["info", "--zim", "/etc/passwd"], ["serve"], ["discover"]])
-def test_client_cannot_choose_a_file_or_start_a_server(
-    workers: Workers, arguments: list[str]
-) -> None:
-    reply = workers.run(arguments)
+def test_client_cannot_choose_a_file(workers: Workers) -> None:
+    reply = workers.run(["info", "--zim", "/etc/passwd"])
     assert reply.exit_code == 2
     assert reply.stdout == ""
     assert "server" in reply.stderr
@@ -130,14 +125,6 @@ def test_client_cannot_choose_a_file_or_start_a_server(
 def test_continuation_is_safe_in_every_shell(workers: Workers) -> None:
     reply = workers.run(["read", "--max-chars=12", "/dev/null"])
     assert '--encoded "%2Fdev/null"' in reply.stdout
-
-
-def test_worker_imports_nothing_from_the_current_directory(
-    workers: Workers, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (tmp_path / "json.py").write_text("raise SystemExit(1)")
-    monkeypatch.chdir(tmp_path)
-    assert workers.run(["info"]).exit_code == 0
 
 
 def test_command_that_takes_too_long_is_stopped(
@@ -163,10 +150,6 @@ def test_crash_becomes_an_error(workers: Workers, monkeypatch: pytest.MonkeyPatc
     reply = workers.run(["info"])
     assert reply.exit_code == 1
     assert "crashed" in reply.stderr
-
-
-def test_health_gives_the_version(http: TestClient) -> None:
-    assert http.get("/health").json() == {"status": "ok", "version": __version__}
 
 
 @pytest.mark.parametrize("path", [RUN_PATH, "/mcp"])

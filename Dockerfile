@@ -28,8 +28,6 @@ FROM python
 LABEL org.opencontainers.image.source=https://github.com/Veldrina/Wikizim
 COPY --from=build /opt/wikizim /opt/wikizim
 ENV PATH="/opt/wikizim/bin:$PATH" \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
     XDG_DATA_HOME=/data
 USER 10001:10001
 EXPOSE 9454/tcp 9454/udp

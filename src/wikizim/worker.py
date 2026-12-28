@@ -9,14 +9,12 @@ import json
 import sys
 
 from wikizim import render
-from wikizim.cli import ARCHIVE_COMMANDS, run_command, run_here
+from wikizim.cli import run_command, run_here
 from wikizim.models import UsageError
 
 
 def _run(options: argparse.Namespace) -> int:
-    # A client must not start servers, or learn which files the server has.
-    if options.command not in ARCHIVE_COMMANDS:
-        raise UsageError(f"A server does not run 'wiki {options.command}'.")
+    # A client must not learn which files the server has.
     if options.zim:
         raise UsageError("A server reads only its own archive, so it does not take --zim.")
     return run_here(options)

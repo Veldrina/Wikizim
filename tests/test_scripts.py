@@ -1,4 +1,4 @@
-"""Tests for the scripts that change files, links, or the Git history, or publish."""
+"""Tests for the scripts that change files, links, or the Git history."""
 
 import os
 import shutil
@@ -202,14 +202,3 @@ def git(project: Path, *arguments: str) -> str:
         encoding="utf-8",
     )
     return finished.stdout.strip()
-
-
-@pytest.mark.parametrize("tag", ["v1.2.4", "main"])
-def test_publish_image_refuses_a_tag_that_is_not_the_version(
-    project: Path, monkeypatch: pytest.MonkeyPatch, tag: str
-) -> None:
-    (project / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "1.2.3"\n')
-    monkeypatch.setenv("GITHUB_REF_NAME", tag)
-    finished = run_script(project, "publish_image.py")
-    assert finished.returncode == 1
-    assert "1.2.3" in finished.stderr

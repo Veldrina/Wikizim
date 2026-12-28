@@ -104,25 +104,22 @@ def _open_sockets() -> list[socket.socket]:
 
 
 def _own_addresses() -> set[str]:
-    addresses = {"127.0.0.1"}
-    try:
+    # On Linux, the name of the machine often leads only to a loopback address.
+    addresses = {_network_address()}
+    with suppress(OSError):
         found = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
         addresses |= {str(entry[4][0]) for entry in found}
-    except OSError:
-        pass
-    # On Linux, the name of the machine often leads only to a loopback address.
-    addresses.add(_network_address() or "127.0.0.1")
-    return {address for address in addresses if address == "127.0.0.1" or address[:4] != "127."}
+    return {address for address in addresses if address[:4] != "127."} | {"127.0.0.1"}
 
 
-def _network_address() -> str | None:
+def _network_address() -> str:
     """Return the address of this machine on the network that leads to others."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         try:
             # This sends nothing. It only chooses the address to send from.
             probe.connect(("192.0.2.1", 9))
         except OSError:
-            return None
+            return "127.0.0.1"
         address: str = probe.getsockname()[0]
     return address
 

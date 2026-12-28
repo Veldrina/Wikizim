@@ -139,6 +139,8 @@ def _execute(options: argparse.Namespace, arguments: list[str]) -> int:
         saved = {"server": server, "saved_in": str(_server_file())}
         text = f"From now on, wiki uses {server}. To undo this, delete {_server_file()}."
         print(json.dumps(saved, ensure_ascii=False) if options.json else text)
+        if os.environ.get(SERVER_VARIABLE):
+            _warn(f"{SERVER_VARIABLE} is set, and overrides the saved address.")
         return 0
     configured = os.environ.get(SERVER_VARIABLE) or _saved_server()
     if options.zim or configured == NO_SERVER:
@@ -191,7 +193,10 @@ def _discover() -> str:
     """Find the server on this network, and save its address."""
     servers = discovery.find_servers()
     if not servers:
-        raise WikiError("No server answered on this network.")
+        raise WikiError(
+            f"No server answered on this network. If you know its address, set {SERVER_VARIABLE} "
+            "to it."
+        )
     if len(servers) > 1:
         raise WikiError(
             f"Several servers answered: {', '.join(servers)}. Set {SERVER_VARIABLE} to one."
@@ -226,8 +231,9 @@ def _serve(options: argparse.Namespace) -> None:
         from wikizim import server
     except ModuleNotFoundError as error:
         raise UsageError(
-            f"'wiki serve' needs the 'server' extra ({error.name} is missing). Install "
-            "wikizim[server], or use the container image."
+            f"'wiki serve' needs the 'server' extra ({error.name} is missing). Use the container "
+            'image, or run: uv tool install "wikizim[server] @ '
+            'git+https://github.com/Veldrina/Wikizim"'
         ) from error
     print(f"wiki: serving {info.archive_path} ({info.snapshot_date})", file=sys.stderr)
     server.serve(options.host, options.port, options.zim)
@@ -316,7 +322,8 @@ def _add_common_options(parser: argparse.ArgumentParser, default: str | None) ->
         "--zim",
         metavar="PATH",
         default=default,
-        help=f"Archive to read. Default: ${ARCHIVE_VARIABLE}, then the newest "
+        help="Archive to read, instead of a server. If there is neither: "
+        f"${ARCHIVE_VARIABLE}, then the newest "
         f"{DEFAULT_ARCHIVE_PATTERN} in the data directory.",
     )
     parser.add_argument("--json", action="store_true", default=default or False, help="Print JSON.")

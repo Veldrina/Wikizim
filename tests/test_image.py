@@ -6,14 +6,13 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from mcp import Client
 
-from wikizim import __version__, discovery
+from wikizim import __version__, discovery, remote
 from wikizim.cli import SERVER_VARIABLE, main
 
 IMAGE = os.environ.get("TEST_WIKI_IMAGE")
@@ -42,7 +41,7 @@ def container(run_options: list[str]) -> Iterator[str]:
     try:
         url = f"http://{docker('port', container, '9454/tcp')}"
         deadline = time.monotonic() + START_SECONDS
-        while not is_healthy(url):
+        while not answers(url):
             assert time.monotonic() < deadline, docker("logs", container)
             time.sleep(0.2)
         yield container
@@ -62,11 +61,10 @@ def docker(*arguments: str) -> str:
     return finished.stdout.strip()
 
 
-def is_healthy(url: str) -> bool:
+def answers(url: str) -> bool:
     try:
-        with urllib.request.urlopen(f"{url}/health", timeout=2) as response:
-            return bool(response.status == 200)
-    except OSError:
+        return remote.run(url, ["info"]).exit_code == 0
+    except remote.UnreachableError:
         return False
 
 

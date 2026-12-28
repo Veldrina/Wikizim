@@ -128,6 +128,11 @@ def test_discover_saves_the_server_for_later_commands(
     assert main(["info"]) == 0
     assert answers[1:] == ["http://other:9454"]
 
+    capsys.readouterr()
+    found(monkeypatch, URL)
+    assert main(["discover"]) == 0
+    assert f"{SERVER_VARIABLE} is set" in capsys.readouterr().err
+
 
 def test_command_without_an_archive_finds_a_server(
     server_file: Path,
