@@ -13,25 +13,32 @@ definition lists, and optional footnote citations.
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/) 0.13 or newer and
-[just](https://just.systems/). (The package supports Python 3.11 and newer;
-`uv` downloads the interpreter automatically.)
+Requires Git and [uv](https://docs.astral.sh/uv/) 0.13 or newer, which
+downloads everything else, including Python if needed. The package supports
+Python 3.11 and newer on Linux (x86-64 and ARM) and on Windows (x86-64).
+It may also work on macOS, but that is theoretical: CI does not verify it.
+Windows on ARM is not supported, because libzim has no build for it.
 
-1. Download a Wikipedia ZIM archive from
+1. Install the `wiki` command:
+
+   ```sh
+   uv tool install git+https://github.com/agude/Wikizim
+   ```
+
+   If your shell cannot find `wiki` afterwards, run `uv tool update-shell` and
+   open a new terminal.
+2. Download a Wikipedia ZIM archive from
    [download.kiwix.org](https://download.kiwix.org/zim/wikipedia/). The
    `wikipedia_en_all_nopic` archives contain every English Wikipedia article
    without images.
-2. Place the `.zim` file in `~/.local/share/wikizim/`, or in
-   `$XDG_DATA_HOME/wikizim/` if `XDG_DATA_HOME` is set.
-3. From this repository, run:
+3. Place the `.zim` file in `~/.local/share/wikizim/`, or in
+   `$XDG_DATA_HOME/wikizim/` if `XDG_DATA_HOME` is set. On Windows, `~` is
+   `C:\Users\<name>`.
+4. Run `wiki info` to check that `wiki` finds the archive.
 
-   ```sh
-   just install-tool
-   ```
-
-   This installs the `wiki` command in editable mode via `uv tool install` and
-   symlinks the bundled [`wikipedia` skill](skills/wikipedia/SKILL.md) into
-   `~/.claude/skills/wikipedia` and `~/.agents/skills/wikipedia`.
+To update to the latest commit, run `uv tool upgrade wikizim`. To remove the
+command, run `uv tool uninstall wikizim`. To work on wikizim itself, install it
+from a checkout instead, as [Development](#development) describes.
 
 ### Archive selection
 
@@ -53,15 +60,17 @@ pages.
 
 ```sh
 wiki info
-wiki search 'electron mass'
-wiki outline 'Electron'
-wiki find 'Electron' 'magnetic moment'
-wiki read 'Electron' --section infobox
-wiki read 'Electron' --section 4.1 --include-refs
+wiki search "electron mass"
+wiki outline "Electron"
+wiki find "Electron" "magnetic moment"
+wiki read "Electron" --section infobox
+wiki read "Electron" --section 4.1 --include-refs
 ```
 
 From a checkout, `uv run python -m wikizim` runs the same interface. Put options before `--` when an
-article name or query starts with a hyphen (for example, `wiki read -- '-ite'`).
+article name or query starts with a hyphen (for example, `wiki read -- "-ite"`).
+Git Bash on Windows changes a name that starts with a slash into a file path.
+Write the slash as `%2F` there, and add `--encoded`.
 
 ### Commands
 
@@ -74,8 +83,8 @@ article name or query starts with a hyphen (for example, `wiki read -- '-ite'`).
 | `wiki read ARTICLE` | Read the full article or selected sections in character-bounded pages. The infobox is read only with `--section infobox`. | `--section ID_OR_HEADING` (repeatable), `--no-subsections`, `--offset N` (`0`), `--max-chars N` (`10000`), `--include-links`, `--include-refs` |
 
 Run `wiki COMMAND --help` for full option details. Common flags accepted by
-every command are `--zim PATH` and `--json`; `wiki --version` prints the
-installed version.
+every command are `--zim PATH`, `--json`, and `--encoded`, which decodes `%XX` in
+every argument. `wiki --version` prints the installed version.
 
 ### Behavior notes
 
@@ -87,8 +96,12 @@ installed version.
   `[4.1]`), `lead`, `infobox`, or a unique heading name or substring. Reading
   a section includes its subsections unless `--no-subsections` is passed.
 - **Pagination:** When `wiki search` or `wiki read` truncates output, it
-  prints a shell-quoted continuation command with the next `--offset` and all
-  other options preserved.
+  prints a continuation command with the next `--offset` and all other options
+  preserved. It works in sh, PowerShell, and cmd. If it contains a character
+  that they treat differently, such as `$`, `%`, or `"`, that character is
+  percent-encoded, and `--encoded` tells `wiki` to decode it.
+- **Encoding:** Output is always UTF-8. If PowerShell garbles it in a pipe or a
+  variable, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first.
 - **Redirects and disambiguation pages:** Article lookups follow ZIM redirects
   and Kiwix section-redirect stubs, reporting the target section ID when one
   exists. Disambiguation pages always include internal `[label](path)` links
@@ -117,7 +130,10 @@ installed version.
 how to query local Wikipedia snapshots with `wiki`: picking `read`, `outline`,
 or `find` by article size, following redirects and disambiguation links,
 recovering from exit code 3, and citing the article title and snapshot date.
-`just install-tool` links it for Claude Code and Codex.
+
+`uv tool install` does not install the skill. From a checkout,
+`uv run just install-tool` links it for Claude Code and Codex, as
+[Development](#development) describes.
 
 ## Python API
 
@@ -136,26 +152,48 @@ print(wiki.read("Electron", sections=["infobox"]).text)
 
 ## Development
 
-Requires [uv](https://docs.astral.sh/uv/) 0.13 or newer and
-[just](https://just.systems/).
+Requires Git and [uv](https://docs.astral.sh/uv/) 0.13 or newer. The locked
+environment includes [just](https://just.systems/), which runs every task. The
+first installation also downloads actionlint from GitHub.
 
 `.python-version` selects Python 3.15, which uv 0.13 or newer downloads
 automatically. `pyproject.toml` keeps a lower `required-version` for uv so
 Dependabot can update `uv.lock` on Python 3.11; CI exercises that minimum.
 
 ```sh
-just sync                   # Install the locked development environment.
-just hooks-install          # Install the pre-commit hook (runs `just lint`).
-just check                  # Run lint, type-check, and tests.
-just test-archive PATH.zim  # Run integration checks against a real Kiwix archive.
+uv sync                            # Install the locked development environment.
+uv run just hooks-install          # Install the pre-commit hook (runs `just lint`).
+uv run just check                  # Run lint, type-check, and tests.
+uv run just test-archive PATH.zim  # Run integration checks against a real Kiwix archive.
 ```
 
-Run `just` with no arguments to list every recipe.
+Run `uv run just` with no arguments to list every recipe.
+
+Two recipes install `wiki` from the checkout, for use in any directory:
+
+```sh
+uv run just install-command  # Install the command.
+uv run just install-tool     # Install the command and link the agent skill.
+```
+
+Both use `uv tool install` in editable mode, with the dependency versions in
+`uv.lock`. The command runs the code in the checkout, so edits take effect at
+once. Run the recipe again after `uv.lock` changes or the checkout moves. After a
+move, `install-tool` asks you to remove the old skill links first.
+`install-tool` also links [`skills/wikipedia`](skills/wikipedia) into
+`~/.claude/skills` and `~/.agents/skills`. The link is a symlink, or on Windows
+a junction, which needs no special rights but requires the checkout to be on a
+local drive.
+
+`uv run just clean` removes build output, tool caches, and `.venv`. On Windows
+it leaves `.venv`, because `just` runs from there and Windows cannot delete a
+running program. The recipe then prints the command that removes it. `uv sync`
+creates it again.
 
 ## Releasing
 
 ```sh
-just release patch  # Or minor or major. Runs `just check`, then commits and tags.
+uv run just release patch  # Or minor or major. Runs `just check`, then commits and tags.
 git push origin HEAD vX.Y.Z
 ```
 

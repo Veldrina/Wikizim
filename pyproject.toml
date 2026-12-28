@@ -8,6 +8,8 @@ license = "CC0-1.0"
 license-files = ["LICENSE.md"]
 authors = [{ name = "Alexander Gude" }]
 classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
@@ -31,13 +33,16 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "actionlint-py>=1.7.12",
+    # Its build downloads a file. On Windows, Python verifies certificates against
+    # an incomplete set of root certificates, which fails before Python 3.13.
+    "actionlint-py>=1.7.12; sys_platform != 'win32' or python_version >= '3.13'",
     "lxml-stubs>=0.5.1",
     "mypy>=2.4",
     "pre-commit>=4.6",
     "pytest>=9.1",
     "pytest-cov>=7.1",
     "ruff>=0.17.0",
+    "rust-just>=1.59.0",
     "zizmor>=1.30",
 ]
 
@@ -48,6 +53,34 @@ exclude-newer = "7 days"
 # Dependabot uses uv 0.12.18 to update the lock on Python 3.11.
 # Use uv 0.13 or newer to download the final release of Python 3.15.
 required-version = ">=0.12.18"
+# Refuse to compile a dependency, because its compiler would be a dependency
+# that this file does not list.
+no-build = true
+# Make `uv lock` refuse a version without a wheel for one of these. Name the
+# newest supported Python, because its wheels are the last to appear. The macOS
+# entries only keep it possible to install there. They do not claim support.
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64' and python_full_version >= '3.15'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64' and python_full_version >= '3.15'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64' and python_full_version >= '3.15'",
+    "sys_platform == 'darwin' and platform_machine == 'x86_64' and python_full_version >= '3.15'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64' and python_full_version >= '3.15'",
+]
+# The exception publishes no wheels. Its build compiles nothing: it downloads
+# the official actionlint executable and verifies the checksum.
+no-binary-package = ["actionlint-py"]
+# Everything that build uses, because uv.lock does not cover build requirements.
+build-constraint-dependencies = [
+    "certifi==2026.11.20",
+    "charset-normalizer==3.5.3",
+    "idna==3.22",
+    "packaging==26.4",
+    "requests==2.34.2",
+    "semver==3.2.2",
+    "setuptools==84.2.1",
+    "urllib3==2.8.1",
+    "wheel==0.48.0",
+]
 
 [tool.uv.build-backend]
 # Explicit, so the distribution name can differ from the import name.

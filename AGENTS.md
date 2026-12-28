@@ -13,6 +13,7 @@ package with a `src/` layout, and supports Python 3.11 and newer.
 | `src/wikizim/article.py`, `inline.py` | Turn article HTML into numbered sections of Markdown blocks. |
 | `src/wikizim/wiki.py` | `ZimWiki`: the library interface. |
 | `src/wikizim/render.py`, `cli.py` | The `wiki` command. |
+| `scripts/` | The recipes that are too long for the `justfile`. |
 | `skills/wikipedia/` | The agent skill. Update it when the command changes. |
 
 Facts about Kiwix archives that the code depends on:
@@ -29,7 +30,8 @@ Facts about Kiwix archives that the code depends on:
 ## Commands
 
 Use the `just` recipes. CI calls the same recipes, so a local pass predicts a
-CI pass.
+CI pass. `just` is a locked development dependency: run `uv run just <recipe>`,
+unless it is also installed globally.
 
 | Recipe | Effect |
 | --- | --- |
@@ -41,8 +43,10 @@ CI pass.
 | `just test-archive <path>` | Tests against a real archive. Run it after changing the parser. |
 | `just check` | Runs lint, type-check, and test. Run it before every commit. |
 | `just build package-check` | Builds the package, installs the wheel in a clean environment, and smoke-tests it. |
-| `just install-tool` | Installs the `wiki` command and links the skill into the home directory. |
+| `just install-command` | Installs the `wiki` command with the locked dependencies. |
+| `just install-tool` | Links the skill into the home directory, then runs `install-command`. |
 | `just lock` | Updates `uv.lock` after a dependency change. |
+| `just clean` | Removes build output, tool caches, and, except on Windows, `.venv`. |
 | `just release <bump>` | Bumps the version, commits, and tags. Does not push. |
 
 ## Rules
@@ -54,23 +58,41 @@ CI pass.
 - `exclude-newer = "7 days"` in `pyproject.toml` hides releases younger than
   a week. Do not remove it to get a newer release; wait for the release to
   age.
+- Every dependency must have a wheel for every supported platform and Python
+  version, so that nobody needs a compiler. `no-build` in `pyproject.toml`
+  refuses to compile one, and `required-environments` makes `uv lock` refuse a
+  version without a wheel for the newest Python on every platform, and on
+  macOS. CI covers the older Pythons on Windows and x86-64 Linux. Nothing
+  checks them on ARM Linux, so look at the wheels there when you add a
+  dependency.
+  The only exception is `actionlint-py`, whose build downloads a checksummed
+  executable. On Windows it needs Python 3.13 or newer, and so does `just lint`.
+- The project runs on Windows without bash. A recipe line must mean the same in
+  bash and PowerShell. Put anything longer in a Python script in `scripts/`.
+- `just` is locked in `.venv` on purpose, so that uv is the only tool to
+  install. The cost is that `just clean` cannot delete `.venv` on Windows, where
+  a running program cannot be deleted. Do not work around this with a
+  background process; the recipe prints the command to run instead.
 - The version exists only in `pyproject.toml`. Change it with
   `just release`. Code reads it with `importlib.metadata.version()`.
-- Workflows call `just` recipes and nothing else, apart from setup steps. To
-  change what CI does, change a recipe.
+- Workflows call `uv run --locked just` recipes and nothing else, apart from
+  setup steps. To change what CI does, change a recipe.
 - Actions are pinned to a full commit SHA with a `# vX.Y.Z` comment, every
   checkout sets `persist-credentials: false`, and each workflow starts from
   `permissions: {}`. zizmor enforces this in `just lint`.
 - Dependabot does not update these pins, so bump them by hand:
-  - `just-version` in every workflow.
+  - The uv `version` in the CI test and build jobs.
+  - `build-constraint-dependencies` in `pyproject.toml`.
   - The uv `version` in the CI lint job. It matches the uv in Dependabot's
     updater, so the lint job proves that Dependabot can update `uv.lock`.
     Raise it, and `required-version` in `pyproject.toml`, only after a
     Dependabot job log shows a newer uv.
 - Each test-matrix leg sets `UV_PYTHON`. Without it, uv follows
   `.python-version` and every leg tests the same interpreter.
+- Do not claim macOS support. CI does not test it, because GitHub's macOS
+  runners are not reliably available.
 - A Python version in the test matrix is a support claim. Keep the matrix,
-  the classifiers, `requires-python`, ruff's `target-version`, and mypy's
-  `python_version` consistent.
+  the classifiers, `requires-python`, `required-environments`, ruff's
+  `target-version`, and mypy's `python_version` consistent.
 - The pre-commit hook runs `just lint` and changes nothing. If it fails, run
   `just format`, then commit again.
