@@ -104,11 +104,13 @@ def _open_sockets() -> list[socket.socket]:
 
 
 def _own_addresses() -> set[str]:
-    # On Linux, the name of the machine often leads only to a loopback address.
     addresses = {_network_address()}
-    with suppress(OSError):
-        found = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-        addresses |= {str(entry[4][0]) for entry in found}
+    # Elsewhere, the name of the machine often leads only to a loopback address, and
+    # macOS can take half a minute to look it up.
+    if sys.platform == "win32":
+        with suppress(OSError):
+            found = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+            addresses |= {str(entry[4][0]) for entry in found}
     return {address for address in addresses if address[:4] != "127."} | {"127.0.0.1"}
 
 

@@ -62,7 +62,7 @@ def test_search_ends_when_nothing_answers(udp_port: int) -> None:
 @pytest.mark.parametrize(
     "content",
     [
-        b"x" * 20_000,
+        b"x" * (discovery.MAX_DATAGRAM_BYTES + 1),
         b"[]",
         b'{"wikizim": "discover", "reply_to": ["127.0.0.1", "53"]}',
         b'{"wikizim": "discover", "reply_to": ["example.org", 50000]}',
