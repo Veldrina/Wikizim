@@ -61,10 +61,9 @@ unless it is also installed globally.
 - Every dependency must have a wheel for every supported platform and Python
   version, so that nobody needs a compiler. `no-build` in `pyproject.toml`
   refuses to compile one, and `required-environments` makes `uv lock` refuse a
-  version without a wheel for the newest Python on every platform, and on
-  macOS. CI covers the older Pythons on Windows and x86-64 Linux. Nothing
-  checks them on ARM Linux, so look at the wheels there when you add a
-  dependency.
+  version without a wheel for the newest Python on every platform. CI covers the
+  older Pythons on Windows and x86-64 Linux. Nothing checks them on ARM Linux
+  and macOS, so look at the wheels there when you add a dependency.
   The only exception is `actionlint-py`, whose build downloads a checksummed
   executable. On Windows it needs Python 3.13 or newer, and so does `just lint`.
 - The project runs on Windows without bash. A recipe line must mean the same in
@@ -89,7 +88,7 @@ unless it is also installed globally.
   checkout sets `persist-credentials: false`, and each workflow starts from
   `permissions: {}`. zizmor enforces this in `just lint`.
 - Dependabot does not update these pins, so bump them by hand:
-  - The uv `version` in the CI test and build jobs.
+  - The uv `version` in the CI test, build, and macOS jobs.
   - `build-constraint-dependencies` in `pyproject.toml`.
   - The uv `version` in the CI lint job. It matches the uv in Dependabot's
     updater, so the lint job proves that Dependabot can update `uv.lock`.
@@ -97,8 +96,8 @@ unless it is also installed globally.
     Dependabot job log shows a newer uv.
 - Each test-matrix leg sets `UV_PYTHON`. Without it, uv follows
   `.python-version` and every leg tests the same interpreter.
-- Do not claim macOS support. CI does not test it, because GitHub's macOS
-  runners are not reliably available.
+- CI tests macOS in one job, on the Python in `.python-version`, because GitHub's
+  macOS runners can take a long time to start. Wait for it before merging.
 - A Python version in the test matrix is a support claim. Keep the matrix,
   the classifiers, `requires-python`, `required-environments`, ruff's
   `target-version`, and mypy's `python_version` consistent.

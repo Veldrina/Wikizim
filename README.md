@@ -15,9 +15,8 @@ definition lists, and optional footnote citations.
 
 Requires Git and [uv](https://docs.astral.sh/uv/) 0.13 or newer, which
 downloads everything else, including Python if needed. The package supports
-Python 3.11 and newer on Linux (x86-64 and ARM) and on Windows (x86-64).
-It may also work on macOS, but that is theoretical: CI does not verify it.
-Windows on ARM is not supported, because libzim has no build for it.
+Python 3.11 and newer on Linux and macOS (x86-64 and ARM) and on Windows
+(x86-64). Windows on ARM is not supported, because libzim has no build for it.
 
 1. Install the `wiki` command:
 
