@@ -16,7 +16,7 @@ exec uv run --locked pre-commit run --hook-stage pre-commit
 
 def git(*arguments: str) -> str:
     finished = subprocess.run(
-        ["git", *arguments], cwd=ROOT, stdout=subprocess.PIPE, encoding="utf-8"
+        ["git", *arguments], cwd=ROOT, check=True, stdout=subprocess.PIPE, encoding="utf-8"
     )
     return finished.stdout.strip()
 
@@ -26,7 +26,17 @@ def git_path(*arguments: str) -> Path:
 
 
 def main() -> int:
-    hooks_path = git("config", "--get", "core.hooksPath")
+    repository = git_path("--show-toplevel")
+    if not repository.samefile(ROOT):
+        print(
+            f"hooks-install: {ROOT} has no Git repository of its own.\n"
+            f"hooks-install: It is inside {repository}, whose hooks stay as they are.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Without a default, Git fails when the setting is missing.
+    hooks_path = git("config", "--default", "", "--get", "core.hooksPath")
     if not hooks_path:
         return subprocess.run([sys.executable, "-m", "pre_commit", "install"], cwd=ROOT).returncode
 
@@ -35,7 +45,7 @@ def main() -> int:
     # A hooks directory outside this repository is shared with other
     # repositories, and this project's hook must not replace theirs.
     hooks_directory = git_path("--git-path", "hooks")
-    owned = [git_path("--show-toplevel"), git_path("--git-common-dir")]
+    owned = [repository, git_path("--git-common-dir")]
     if not any(hooks_directory.is_relative_to(directory) for directory in owned):
         print(
             f"hooks-install: core.hooksPath is {hooks_path}, which is outside this repository.\n"
@@ -60,4 +70,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except subprocess.CalledProcessError as error:
+        # Git has already printed why it failed.
+        raise SystemExit(error.returncode) from None

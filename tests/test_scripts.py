@@ -36,16 +36,25 @@ def environment(home: Path) -> dict[str, str]:
     }
 
 
-def run_script(project: Path, name: str, *arguments: str) -> subprocess.CompletedProcess[str]:
+def run_script(
+    project: Path, name: str, *arguments: str, home: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     copy = shutil.copy(SCRIPTS / name, project / "scripts")
     return subprocess.run(
         [sys.executable, copy, *arguments],
         cwd=project,
         # uv looks for its own Pythons in the home directory, so name one.
-        env=environment(project.parent) | {"PYTHONUTF8": "1", "UV_PYTHON": sys.executable},
+        env=environment(home or project.parent) | {"PYTHONUTF8": "1", "UV_PYTHON": sys.executable},
         capture_output=True,
         encoding="utf-8",
     )
+
+
+def test_install_hook_uses_the_default_hooks_directory(project: Path) -> None:
+    finished = run_script(project, "install_hook.py")
+
+    assert finished.returncode == 0, finished.stderr
+    assert "pre-commit" in (project / ".git" / "hooks" / "pre-commit").read_text()
 
 
 def test_install_hook_backs_up_the_existing_hook_once(project: Path) -> None:
@@ -71,6 +80,30 @@ def test_install_hook_leaves_a_shared_hooks_directory_alone(project: Path) -> No
     assert run_script(project, "install_hook.py").returncode == 1
     assert [path.name for path in shared.iterdir()] == ["pre-commit"]
     assert (shared / "pre-commit").read_text() == "shared"
+
+
+def test_install_hook_writes_nothing_outside_a_repository(project: Path) -> None:
+    # A downloaded copy of the project has no repository, but Git still reads
+    # the user's settings there.
+    shutil.rmtree(project / ".git")
+    (project.parent / ".gitconfig").write_text("[core]\n\thooksPath = hooks\n")
+
+    finished = run_script(project, "install_hook.py")
+
+    # Git's own status shows that the script stopped there, and did not crash.
+    assert finished.returncode == 128, finished.stderr
+    assert [path.name for path in project.iterdir()] == ["scripts"]
+
+
+def test_install_hook_leaves_an_enclosing_repository_alone(project: Path) -> None:
+    download = project / "download"
+    (download / "scripts").mkdir(parents=True)
+
+    finished = run_script(download, "install_hook.py", home=project.parent)
+
+    assert finished.returncode == 1
+    assert "Traceback" not in finished.stderr
+    assert not (project / ".git" / "hooks" / "pre-commit").exists()
 
 
 def set_hooks_path(project: Path, value: str) -> None:
