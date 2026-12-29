@@ -74,6 +74,8 @@ required-environments = [
     "sys_platform == 'linux' and platform_machine == 'aarch64' and python_full_version >= '3.15'",
     "sys_platform == 'darwin' and platform_machine == 'x86_64' and python_full_version >= '3.15'",
     "sys_platform == 'darwin' and platform_machine == 'arm64' and python_full_version >= '3.15'",
+    # cryptography has no wheel for an Intel Mac after 48.0.1, on any Python.
+    "sys_platform == 'darwin' and platform_machine == 'x86_64' and python_full_version < '3.15'",
 ]
 # The exception publishes no wheels. Its build compiles nothing: it downloads
 # the official actionlint executable and verifies the checksum.
