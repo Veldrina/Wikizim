@@ -233,7 +233,7 @@ def _serve(options: argparse.Namespace) -> None:
         raise UsageError(
             f"'wiki serve' needs the 'server' extra ({error.name} is missing). Use the container "
             'image, or run: uv tool install "wikizim[server] @ '
-            'git+https://github.com/Veldrina/Wikizim"'
+            'git+https://github.com/agude/Wikizim"'
         ) from error
     print(f"wiki: serving {info.archive_path} ({info.snapshot_date})", file=sys.stderr)
     server.serve(options.host, options.port, options.zim)

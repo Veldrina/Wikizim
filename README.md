@@ -22,7 +22,7 @@ Python 3.11 and newer on Linux and macOS (x86-64 and ARM) and on Windows
 1. Install the `wiki` command:
 
    ```sh
-   uv tool install git+https://github.com/Veldrina/Wikizim
+   uv tool install git+https://github.com/agude/Wikizim
    ```
 
    If your shell cannot find `wiki` afterwards, run `uv tool update-shell` and
@@ -86,7 +86,7 @@ container can only read.
    ```
 
 2. Download `compose.yaml` from the
-   [latest release](https://github.com/Veldrina/Wikizim/releases/latest) to a
+   [latest release](https://github.com/agude/Wikizim/releases/latest) to a
    folder of its own on the server. Next to it, write a file named `.env` with the
    path of the archive's folder:
 
@@ -123,7 +123,7 @@ To update the software, run `docker compose pull`, then `docker compose up -d`.
 ### Use it from the `wiki` command
 
 On each client, install [uv](https://docs.astral.sh/uv/). Download the `.whl` file
-from the [latest release](https://github.com/Veldrina/Wikizim/releases/latest),
+from the [latest release](https://github.com/agude/Wikizim/releases/latest),
 install it, and let `wiki` find the server:
 
 ```sh
@@ -179,7 +179,7 @@ To serve without a container, install the `server` extra and run `wiki serve`.
 It accepts only the same machine unless you add `--host 0.0.0.0`.
 
 ```sh
-uv tool install "wikizim[server] @ git+https://github.com/Veldrina/Wikizim"
+uv tool install "wikizim[server] @ git+https://github.com/agude/Wikizim"
 ```
 
 ## Command-line usage
@@ -260,7 +260,7 @@ or `find` by article size, following redirects and disambiguation links,
 recovering from exit code 3, and citing the article title and snapshot date.
 
 `uv tool install` does not install the skill. Download `wikipedia-skill.zip` from
-the [latest release](https://github.com/Veldrina/Wikizim/releases/latest), and
+the [latest release](https://github.com/agude/Wikizim/releases/latest), and
 unpack it in the skills folder of your agent. For Claude Code:
 
 ```sh

@@ -25,7 +25,7 @@ RUN uv sync --locked --no-dev --extra server --no-editable
 
 FROM python
 # Links the package on GitHub to its repository.
-LABEL org.opencontainers.image.source=https://github.com/Veldrina/Wikizim
+LABEL org.opencontainers.image.source=https://github.com/agude/Wikizim
 COPY --from=build /opt/wikizim /opt/wikizim
 ENV PATH="/opt/wikizim/bin:$PATH" \
     XDG_DATA_HOME=/data

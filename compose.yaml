@@ -1,7 +1,7 @@
 # Runs `wiki serve` on a LAN server or on your own machine. See the README.
 services:
   wikizim:
-    image: ghcr.io/veldrina/wikizim:${WIKI_VERSION:-latest}
+    image: ghcr.io/agude/wikizim:${WIKI_VERSION:-latest}
     restart: unless-stopped
     # The port is the same inside the container, because the server tells it to
     # clients that search.

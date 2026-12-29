@@ -51,7 +51,7 @@ image-check $TEST_WIKI_IMAGE="wikizim:check":
 # Test the image, build it for every platform, and push it to the GitHub registry.
 image-publish: image-check
     git describe --tags --exact-match --match v{{ `uv version --short` }}
-    docker buildx build --push "--platform=linux/amd64,linux/arm64" --tag ghcr.io/veldrina/wikizim:{{ `uv version --short` }} --tag ghcr.io/veldrina/wikizim:latest .
+    docker buildx build --push "--platform=linux/amd64,linux/arm64" --tag ghcr.io/agude/wikizim:{{ `uv version --short` }} --tag ghcr.io/agude/wikizim:latest .
 
 # Run every check that CI runs on the source tree.
 check: lint type-check test
@@ -82,7 +82,7 @@ release bump:
 # Create a GitHub release with the wheel, compose.yaml, and the skill.
 release-publish: build
     git archive --format=zip --prefix=wikipedia/ --output=dist/wikipedia-skill.zip HEAD:skills/wikipedia
-    gh release create v{{ `uv version --short` }} --verify-tag --generate-notes --notes "[How to set it up](https://github.com/Veldrina/Wikizim#run-on-a-server)" dist/wikizim-{{ `uv version --short` }}-py3-none-any.whl compose.yaml dist/wikipedia-skill.zip
+    gh release create v{{ `uv version --short` }} --verify-tag --generate-notes --notes "[How to set it up](https://github.com/agude/Wikizim#run-on-a-server)" dist/wikizim-{{ `uv version --short` }}-py3-none-any.whl compose.yaml dist/wikipedia-skill.zip
 
 # `uv tool install` ignores uv.lock and .python-version, so pass both on.
 # Install the wiki command with the locked dependencies.
