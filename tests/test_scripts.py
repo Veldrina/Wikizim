@@ -22,9 +22,18 @@ def project(tmp_path: Path) -> Path:
 
 def environment(home: Path) -> dict[str, str]:
     # Git sets variables such as GIT_DIR for a hook. They would lead a script
-    # from the test's repository to this one.
-    kept = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    return kept | {"HOME": str(home), "USERPROFILE": str(home)}
+    # from the test's repository to this one. XDG_CONFIG_HOME would lead Git to
+    # the developer's own settings, such as signed commits.
+    kept = {
+        name: value for name, value in os.environ.items() if not name.startswith(("GIT_", "XDG_"))
+    }
+    return kept | {
+        "HOME": str(home),
+        "USERPROFILE": str(home),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        # The temporary directory can be inside a repository.
+        "GIT_CEILING_DIRECTORIES": str(home),
+    }
 
 
 def run_script(project: Path, name: str, *arguments: str) -> subprocess.CompletedProcess[str]:
